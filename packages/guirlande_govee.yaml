@@ -1,0 +1,67 @@
+# =====================================================================
+#  Guirlande de Noël Govee H70C5 (30 m) – pilotage local par IP
+#  v1.0.0 – 06/12/2026 – doc : guirlande_govee.md
+#  La guirlande est sur le VLAN IoT (192.168.20.20) : la découverte de
+#  l'intégration officielle « Govee lights local » ne traverse pas les
+#  VLANs, mais les ordres directs à son IP passent. Réserver l'IP dans Omada.
+# =====================================================================
+command_line:
+  - sensor:
+      name: "Guirlande Govee état"
+      unique_id: guirlande_govee_etat
+      command: "python3 /config/scripts/govee_lan.py 192.168.20.20 status"
+      scan_interval: 30
+      command_timeout: 10
+      value_template: "{{ value_json.state }}"
+      json_attributes: [brightness, r, g, b, kelvin]
+      icon: mdi:string-lights
+
+shell_command:
+  govee_guirlande: "python3 /config/scripts/govee_lan.py 192.168.20.20 {{ cmd }} {{ val | default('') }}"
+
+template:
+  - light:
+      - name: "Guirlande de Noël"
+        unique_id: guirlande_noel_govee
+        icon: mdi:string-lights
+        state: "{{ is_state('sensor.guirlande_govee_etat', 'on') }}"
+        availability: "{{ states('sensor.guirlande_govee_etat') in ['on', 'off'] }}"
+        level: "{{ ((state_attr('sensor.guirlande_govee_etat', 'brightness') | int(0)) * 2.55) | round(0) | int }}"
+        rgb: >
+          {% set a = states.sensor.guirlande_govee_etat.attributes %}
+          {% if (a.kelvin | int(0)) == 0 %}({{ a.r | int(255) }}, {{ a.g | int(255) }}, {{ a.b | int(255) }}){% else %}{{ none }}{% endif %}
+        temperature: >
+          {% set k = state_attr('sensor.guirlande_govee_etat', 'kelvin') | int(0) %}
+          {{ (1000000 / k) | round(0) | int if k > 0 else none }}
+        min_mireds: 111
+        max_mireds: 500
+        turn_on:
+          - action: shell_command.govee_guirlande
+            data: { cmd: "on" }
+          - delay: 1
+          - action: homeassistant.update_entity
+            target: { entity_id: sensor.guirlande_govee_etat }
+        turn_off:
+          - action: shell_command.govee_guirlande
+            data: { cmd: "off" }
+          - delay: 1
+          - action: homeassistant.update_entity
+            target: { entity_id: sensor.guirlande_govee_etat }
+        set_level:
+          - action: shell_command.govee_guirlande
+            data: { cmd: "brightness", val: "{{ (brightness / 2.55) | round(0) | int }}" }
+          - delay: 1
+          - action: homeassistant.update_entity
+            target: { entity_id: sensor.guirlande_govee_etat }
+        set_rgb:
+          - action: shell_command.govee_guirlande
+            data: { cmd: "rgb", val: "{{ r }} {{ g }} {{ b }}" }
+          - delay: 1
+          - action: homeassistant.update_entity
+            target: { entity_id: sensor.guirlande_govee_etat }
+        set_temperature:
+          - action: shell_command.govee_guirlande
+            data: { cmd: "kelvin", val: "{{ (1000000 / color_temp) | round(0) | int }}" }
+          - delay: 1
+          - action: homeassistant.update_entity
+            target: { entity_id: sensor.guirlande_govee_etat }
