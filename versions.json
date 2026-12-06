@@ -430,9 +430,9 @@
     "version": "0.0.1"
   },
   "www/plan3d/camionnette-card.js": {
-    "last_change": "logo S30 fusionne dans le titre, montage nettoye (v1.2.2)",
-    "last_update": "2026-12-07T00:17:25.580122+01:00",
-    "version": "0.5.0"
+    "last_change": "entree Solaire -> Allume-cigare dans le flux",
+    "last_update": "2026-12-07T00:22:44.278346+01:00",
+    "version": "0.6.0"
   },
   "www/plan3d/cave-alarm-card.js": {
     "last_change": "cave sans boutons Reamer/+10 min",
