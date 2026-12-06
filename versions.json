@@ -219,6 +219,11 @@
     "last_update": "2026-10-08T17:49:46.091409+02:00",
     "version": "0.1.0"
   },
+  "packages/guirlande_govee.yaml": {
+    "last_change": "guirlande Govee H70C5 pilotée en local par IP (VLAN IoT)",
+    "last_update": "2026-12-06T16:03:50.809712+01:00",
+    "version": "0.1.0"
+  },
   "packages/horaires_pro.yaml": {
     "last_change": "maintenance - journal nettoye (Todoist robuste, entites orphelines, flight radar)",
     "last_update": "2026-09-25T13:29:13.817947+02:00",
