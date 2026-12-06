@@ -80,9 +80,9 @@
     "version": "2.18.0"
   },
   ".storage/lovelace.maison_camionnette": {
-    "last_change": "v1.2.0 visuel montage, consignes retirées; fix(bluetti): pas de retrait sur faux « non lié »",
-    "last_update": "2026-12-07T00:06:59.180758+01:00",
-    "version": "0.3.0"
+    "last_change": "logo S30 (image fournie) dans le titre",
+    "last_update": "2026-12-07T00:10:46.159524+01:00",
+    "version": "0.4.0"
   },
   ".storage/lovelace.maison_courses": {
     "last_change": "la redirection Matteo ne se declenche plus en mode edition",
@@ -430,9 +430,9 @@
     "version": "0.0.1"
   },
   "www/plan3d/camionnette-card.js": {
-    "last_change": "v1.2.0 visuel montage, consignes retirées; fix(bluetti): pas de retrait sur faux « non lié »",
-    "last_update": "2026-12-07T00:06:59.180758+01:00",
-    "version": "0.3.0"
+    "last_change": "logo S30 (image fournie) dans le titre",
+    "last_update": "2026-12-07T00:10:46.159524+01:00",
+    "version": "0.4.0"
   },
   "www/plan3d/cave-alarm-card.js": {
     "last_change": "cave sans boutons Reamer/+10 min",
