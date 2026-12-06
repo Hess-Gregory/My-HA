@@ -33,7 +33,8 @@
               "type": "custom:camionnette-card",
               "image": "/api/image/serve/0a1f14a1d688d60137b98f8da601fa7a/original",
               "version": "1.2.0",
-              "date": "07/12/2026"
+              "date": "07/12/2026",
+              "logo": "/api/image/serve/7f078d9be8f9fbbf465d4ea662ab36a9/original"
             }
           ]
         }
