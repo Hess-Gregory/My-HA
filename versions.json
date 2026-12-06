@@ -430,9 +430,9 @@
     "version": "0.0.1"
   },
   "www/plan3d/camionnette-card.js": {
-    "last_change": "entree/sortie et anneau masques hors ligne",
-    "last_update": "2026-12-07T00:46:46.099569+01:00",
-    "version": "0.7.1"
+    "last_change": "modes de fonctionnement traduits",
+    "last_update": "2026-12-07T00:47:30.455780+01:00",
+    "version": "0.7.2"
   },
   "www/plan3d/cave-alarm-card.js": {
     "last_change": "cave sans boutons Reamer/+10 min",
