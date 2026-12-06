@@ -65,9 +65,9 @@
     "version": "1.12.0"
   },
   ".storage/lovelace.dashboard_test": {
-    "last_change": "dashboard maison-localisation remplacé par la v2.1.0, vue test retirée",
-    "last_update": "2026-10-28T11:12:22.459956+01:00",
-    "version": "0.12.0"
+    "last_change": "dashboard Noël v1.0.0 (vue test) — guirlande, ambiances, programme coucher du soleil / extinction",
+    "last_update": "2026-12-06T16:17:33.960849+01:00",
+    "version": "0.13.0"
   },
   ".storage/lovelace.ma_maison": {
     "last_change": "plus de fausses sonneries (compteur d appels ignore, incoming_call reel uniquement)",
@@ -299,6 +299,11 @@
     "last_update": "2026-10-21T18:41:17.977585+02:00",
     "version": "0.1.1"
   },
+  "packages/noel.yaml": {
+    "last_change": "dashboard Noël v1.0.0 (vue test) — guirlande, ambiances, programme coucher du soleil / extinction",
+    "last_update": "2026-12-06T16:17:33.960849+01:00",
+    "version": "0.1.0"
+  },
   "packages/pollution_journal.yaml": {
     "last_change": "journal imprimable genere sur Home Assistant, conseils et risques par polluant et par niveau",
     "last_update": "2026-10-01T20:31:50.605696+02:00",
@@ -458,6 +463,11 @@
     "last_change": "Ma Maison v2 mise en page",
     "last_update": "2026-10-11T09:18:33.440193+02:00",
     "version": "0.0.2"
+  },
+  "www/plan3d/noel-card.js": {
+    "last_change": "dashboard Noël v1.0.0 (vue test) — guirlande, ambiances, programme coucher du soleil / extinction",
+    "last_update": "2026-12-06T16:17:33.960849+01:00",
+    "version": "0.1.0"
   },
   "www/plan3d/raccourcis-card.js": {
     "last_change": "presences dans leur carte (bonsoir retire, arc solaire masque si manque de place)",
