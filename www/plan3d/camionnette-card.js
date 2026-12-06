@@ -36,7 +36,7 @@
     if (/eco/.test(s) && /(^|_)ac/.test(s)) return 'setaceco'; if (/eco/.test(s) && /(^|_)dc/.test(s)) return 'setdceco';
     if (/standby|sleep|veille/.test(s)) return 'setctrlstandby'; if (/work.?mode|mode/.test(s) && s.startsWith('select.')) return 'setctrlworkmodebalco';
     if (/(_|^)dc(_|$)/.test(s.split('.')[1])) return 'setctrldc'; if (/(_|^)ac(_|$)/.test(s.split('.')[1])) return 'setctrlac'; return ''; };
-  const OPT = { 'Backup': 'Secours', 'Self-consumption': 'Autoconsommation', 'Time-of-use': 'Heures creuses', 'Standard': 'Standard', 'Customized': 'Personnalisé' };
+  const OPT = { 'Backup': 'Secours', 'Self-consumption': 'Autoconsommation', 'Time-of-use': 'Heures creuses', 'Standard': 'Standard', 'Customized': 'Personnalisé', 'PV Priority UPS': 'Priorité entrée DC', 'Standard UPS': 'Standard', 'Time Control UPS': 'Plages horaires', 'Customized UPS': 'Personnalisé', unavailable: 'indisponible', unknown: 'inconnu' };
 
   class CamionnetteCard extends HTMLElement {
     setConfig(c) { this.cfg = c || {}; this.rng = 24; this._pend = {}; }
