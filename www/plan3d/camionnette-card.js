@@ -1,4 +1,4 @@
-/* camionnette-card.js — maison_camionnette v1.1.0 · 06/12/2026
+/* camionnette-card.js — maison_camionnette v1.2.0 · 07/12/2026
    Camionnette S30 — batterie BLUETTI Elite 30 V2 (288 Wh, 600 W) via l'intégration officielle « bluetti ».
    Les entités sont trouvées toutes seules (plateforme bluetti) ; on peut les forcer avec « entities: ». */
 (() => {
@@ -197,7 +197,7 @@
       <div class="p det"><div class="h">Toutes les mesures</div><div class="dt"></div></div>
     </div>
   </div>
-  <div class="foot">✎ <b>maison_camionnette</b> · v${esc(this.cfg.version || '1.1.0')} · ${esc(this.cfg.date || new Date().toLocaleDateString('fr-BE'))} · Conçu et maintenu par Gregory via Claude AI</div>
+  <div class="foot">✎ <b>maison_camionnette</b> · v${esc(this.cfg.version || '1.2.0')} · ${esc(this.cfg.date || new Date().toLocaleDateString('fr-BE'))} · Conçu et maintenu par Gregory via Claude AI</div>
   <div class="toast"></div>
 </div>`;
       const w = r.querySelector('.w');
@@ -258,7 +258,7 @@
       const lastIso = socS ? socS.last_updated : S[BAT] && S[BAT].last_updated;
       // en-tête
       const onl = g(f.online), ble = g(f.ble);
-      this._set('.chips', !has ? `<div class="chip ko"><i></i>Intégration à connecter</div>`
+      this._set('.chips', !has ? `<div class="chip ko"><i></i>Batterie non détectée</div>`
         : `<div class="chip ${live ? 'ok' : 'ko'}"><i></i><b>${live ? 'En ligne' : 'Hors ligne'}</b>${live ? ' · Wi-Fi maison' : ''}</div>${ble ? `<div class="chip ${ble.state === 'on' ? 'ok' : ''}"><i></i>Bluetooth</div>` : ''}<div class="chip">Mise à jour <b>${ago(onl && !live ? onl.last_changed : lastIso)}</b></div>`);
       r.querySelector('.lu').textContent = soc == null ? '' : live ? 'temps réel' : 'vue ' + ago(lastIso);
       this._set('.vanbox', this._van(soc, live));
@@ -268,9 +268,7 @@
       this._set('.kp', `<div><small>${restL}</small><b>${rest}</b></div><div><small>Énergie restante</small><b>${soc == null ? '—' : Math.round(soc / 100 * CAP) + ' Wh'}</b></div><div><small>${inv ? 'Onduleur' : 'Bilan'}</small><b>${inv ? esc(inv.state) : (live ? (net > 0 ? '+' : '') + Math.round(net) + ' W' : '—')}</b></div>`);
       this._set('.flowbox', this._flow(v));
       // mise en route
-      this._set('.setup', has ? '' : `<div class="note"><b>L'intégration BLUETTI est installée, il reste à la connecter :</b><ol>
-        <li>Redémarre Home Assistant (Paramètres → Système → Redémarrer).</li><li>Paramètres → Appareils et services → <b>Ajouter une intégration</b> → <b>BLUETTI</b>.</li>
-        <li>Connecte-toi avec ton compte Bluetti (le même que l'app) et autorise Home Assistant.</li><li>La batterie doit être allumée et sur le Wi-Fi de la maison : ce tableau se remplit tout seul.</li></ol></div>`);
+      this._set('.setup', '');
       // commandes
       const ctl = r.querySelector('.ctl');
       if (!has) ctl.innerHTML = `<div class="row"><div><b>Sorties AC / DC, ECO, veille, mode</b><small>Disponibles dès que la batterie est connectée.</small></div></div>`;

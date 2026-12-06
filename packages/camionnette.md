@@ -1,4 +1,4 @@
-# Camionette S30 – batterie BLUETTI Elite 30 V2 (v1.1.0 · 06/12/2026)
+# Camionette S30 – batterie BLUETTI Elite 30 V2 (v1.2.0 · 07/12/2026)
 
 Dashboard **Camionette S30** (`/maison-camionnette/camionnette`), visible par toute la famille sauf Matteo.
 Carte : `/config/www/plan3d/camionnette-card.js` · package : `packages/camionnette.yaml`.
@@ -28,5 +28,6 @@ Carte : `/config/www/plan3d/camionnette-card.js` · package : `packages/camionne
 - Batterie sous 10 % depuis plus de 2 jours (contrôle aussi chaque jour à 18:47).
 
 ## Historique
+- 1.2.0 (07/12/2026) : visuel « montage » (camionnette détourée sur un décor de ville de nuit aux couleurs du dashboard, ardoise et orange) ; consignes de connexion retirées de la carte ; correctif de l'intégration BLUETTI (l'appareil n'est plus retiré sur une réponse « non lié » isolée du cloud, il faut 20 réponses consécutives).
 - 1.1.0 (06/12/2026) : photo réelle de la camionnette de Greg (image téléversée dans HA, traits bleus retirés) avec la jauge de batterie en dessous ; dessin conservé en secours ; couleurs ardoise/orange.
 - 1.0.0 (06/12/2026) : création du dashboard, du package et installation de l'intégration.

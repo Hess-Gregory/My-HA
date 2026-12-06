@@ -483,10 +483,14 @@ class BluettiDevice:
         if sn != self.device_id:
             return
 
+        # PATCH maison (06/12/2026) : le cloud renvoie parfois isBindByCurUser='0' par erreur
+        # juste apres l'ajout -> on ne retire l'appareil qu'apres 20 reponses '0' consecutives
         if data.isBindByCurUser == '0':
-            # unbind device
-            if not self._unbind_processed:
+            self._unbind_count = getattr(self, '_unbind_count', 0) + 1
+            if self._unbind_count >= 20 and not self._unbind_processed:
                 await self._handle_unbind()
+        else:
+            self._unbind_count = 0
 
 
         self.on_line = data.online
