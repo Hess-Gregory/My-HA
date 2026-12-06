@@ -120,9 +120,9 @@
       const ln = (d, on, c, rev) => `<path d="${d}" fill="none" stroke="rgba(255,255,255,.12)" stroke-width="3"/>${on ? `<path d="${d}" fill="none" stroke="${c}" stroke-width="3" stroke-dasharray="6 10" class="${rev ? 'mv r' : 'mv'}"/>` : ''}`;
       const a = (x) => x != null && x > 1;
       return `<svg class="flow" viewBox="0 0 420 246">
-  ${ln('M70 60 C150 60 150 115 190 115', a(v.grid), '#7fb2ff')}${ln('M70 170 C150 170 150 115 190 115', a(v.pv), '#ffd27a')}
+  ${ln('M70 60 C150 60 150 115 190 115', a(v.grid), '#7fb2ff')}${ln('M70 170 C150 170 150 115 190 115', a(v.pv), '#f28c1e')}
   ${ln('M230 115 C270 115 270 60 350 60', a(v.ac), '#ff9a6a')}${ln('M230 115 C270 115 270 170 350 170', a(v.dc), '#c58bff')}
-  ${node(48, 60, '🔌', 'Secteur', W(v.grid), a(v.grid), '#7fb2ff')}${node(48, 170, '☀️', 'Solaire', W(v.pv), a(v.pv), '#ffd27a')}
+  ${node(48, 60, '🔌', 'Secteur', W(v.grid), a(v.grid), '#7fb2ff')}${node(48, 170, '🚐', 'Allume-cigare', W(v.pv), a(v.pv), '#f28c1e')}
   ${node(372, 60, '⚡', 'Sortie AC', W(v.ac), a(v.ac), '#ff9a6a')}${node(372, 170, '💡', 'Sortie DC', W(v.dc), a(v.dc), '#c58bff')}
   <g transform="translate(210 115)"><rect x="-26" y="-34" width="52" height="68" rx="10" fill="#1b1f29" stroke="${v.col}" stroke-width="2"/>
    <rect x="-20" y="${(28 - 56 * (v.soc || 0) / 100).toFixed(1)}" width="40" height="${(56 * (v.soc || 0) / 100).toFixed(1)}" rx="5" fill="${v.col}" opacity=".85"/>
