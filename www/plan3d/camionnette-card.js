@@ -101,7 +101,7 @@
   ${['grid', 'pv', 'ac', 'dc'].map(line).join('')}
   <circle cx="240" cy="150" r="96" fill="url(#hl)" class="${chg ? 'breath' : ''}"/>
   <circle cx="240" cy="150" r="${R}" fill="none" stroke="rgba(255,255,255,.08)" stroke-width="7"/>
-  <circle cx="240" cy="150" r="${R}" fill="none" stroke="${col}" stroke-width="7" stroke-linecap="round" stroke-dasharray="${(L * p / 100).toFixed(1)} ${L.toFixed(1)}" transform="rotate(-90 240 150)" class="ring"/>
+  <circle cx="240" cy="150" r="${R}" fill="none" stroke="${col}" stroke-width="7" stroke-linecap="round" stroke-dasharray="${(L * p / 100).toFixed(1)} ${L.toFixed(1)}" transform="rotate(-90 240 150)" class="ring" opacity="${p ? 1 : 0}"/>
   ${chg ? `<circle cx="240" cy="150" r="${R}" fill="none" stroke="${col}" stroke-width="2" class="pulse"/>` : ''}
   <g transform="translate(240 154)">
     <path d="M-24 -40 Q-24 -52 -12 -52 H12 Q24 -52 24 -40" fill="none" stroke="#9ba1ab" stroke-width="5" stroke-linecap="round"/>
@@ -119,7 +119,7 @@
         ${node('grid', 11, 23, 'mdi:transmission-tower', 'Secteur')}${node('pv', 11, 83, 'mdi:van-utility', 'Allume-cigare')}
         ${node('ac', 89, 23, 'mdi:power-socket-eu', 'Sortie AC')}${node('dc', 89, 83, 'mdi:usb-port', 'Sortie DC')}
         <div class="fs ${chg ? 'c' : dsg ? 'd' : ''}">${st}</div></div>
-        <div class="fb"><div><small>Entrée</small><b style="color:${C.pv}">${W(v.inP)}</b></div><div><small>Sortie</small><b style="color:${C.ac}">${W(v.outP)}</b></div>
+        <div class="fb"><div><small>Entrée</small><b style="color:${C.pv}">${W(v.live ? v.inP : null)}</b></div><div><small>Sortie</small><b style="color:${C.ac}">${W(v.live ? v.outP : null)}</b></div>
         <div><small>Charge max</small><div class="bar"><i style="width:${clamp((v.outP || 0) / MAXW * 100, 0, 100)}%"></i></div><b class="mut">${Math.round((v.outP || 0) / MAXW * 100)} % de ${MAXW} W</b></div></div>`;
     }
 
