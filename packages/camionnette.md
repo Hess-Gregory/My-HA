@@ -34,3 +34,4 @@ Carte : `/config/www/plan3d/camionnette-card.js` · package : `packages/camionne
 - v1.2.2 (07/12/2026) : logo S30 fusionné dans le titre (fond transparent, S clair, sans bordure) ; montage camionnette nettoyé (blanc + pneus, contraste)
 - v1.2.3 (07/12/2026) : flux d energie, entree Solaire remplacee par Allume-cigare (entree DC/PV alimentee contact mis), couleur orange
 - 07/12/2026 : patch bluetti __init__.py, reactivation auto de l appareil lie (options.devices vide) au demarrage
+- v2.0.0 (07/12/2026) : refonte complete - flux d energie anime style app BLUETTI (particules, anneau SOC, appareil Elite 30), tous les reglages exposes par l integration (switch/select/number/button, groupes, etat envoi), historique avec survol + seuil, more-info HA au clic, retour haptique
