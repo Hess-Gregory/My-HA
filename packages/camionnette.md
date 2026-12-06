@@ -31,3 +31,4 @@ Carte : `/config/www/plan3d/camionnette-card.js` · package : `packages/camionne
 - 1.2.0 (07/12/2026) : visuel « montage » (camionnette détourée sur un décor de ville de nuit aux couleurs du dashboard, ardoise et orange) ; consignes de connexion retirées de la carte ; correctif de l'intégration BLUETTI (l'appareil n'est plus retiré sur une réponse « non lié » isolée du cloud, il faut 20 réponses consécutives).
 - 1.1.0 (06/12/2026) : photo réelle de la camionnette de Greg (image téléversée dans HA, traits bleus retirés) avec la jauge de batterie en dessous ; dessin conservé en secours ; couleurs ardoise/orange.
 - 1.0.0 (06/12/2026) : création du dashboard, du package et installation de l'intégration.
+- v1.2.2 (07/12/2026) : logo S30 fusionné dans le titre (fond transparent, S clair, sans bordure) ; montage camionnette nettoyé (blanc + pneus, contraste)

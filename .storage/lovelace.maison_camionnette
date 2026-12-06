@@ -31,10 +31,10 @@
           "cards": [
             {
               "type": "custom:camionnette-card",
-              "image": "/api/image/serve/0a1f14a1d688d60137b98f8da601fa7a/original",
-              "version": "1.2.0",
+              "image": "/api/image/serve/e3b82fd9f3038d357fd7123247df44e3/original",
+              "version": "1.2.2",
               "date": "07/12/2026",
-              "logo": "/api/image/serve/7f078d9be8f9fbbf465d4ea662ab36a9/original"
+              "logo": "/api/image/serve/d31a7d390b057761cb9b2e445f45a47d/original"
             }
           ]
         }
