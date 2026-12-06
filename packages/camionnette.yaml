@@ -1,3 +1,4 @@
+# [AUTO-VERSION] v0.1.0 | 06/12/2026 17:53 | dashboard Camionette S30 v1.0.0 + intégration BLUETTI; fix(noel): cloud Govee v2.1.0
 # camionnette.yaml — maison_camionnette v1.0.0 · 06/12/2026
 # Camionnette S30 : batterie BLUETTI Elite 30 V2 (intégration officielle « bluetti », cloud + Bluetooth).
 # La batterie n'envoie ses données que sur le Wi-Fi de la maison : on garde la dernière valeur connue.

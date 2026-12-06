@@ -79,6 +79,11 @@
     "last_update": "2026-10-28T11:12:09.172082+01:00",
     "version": "2.18.0"
   },
+  ".storage/lovelace.maison_camionnette": {
+    "last_change": "dashboard Camionette S30 v1.0.0 + intégration BLUETTI; fix(noel): cloud Govee v2.1.0",
+    "last_update": "2026-12-06T17:53:58.314549+01:00",
+    "version": "0.1.0"
+  },
   ".storage/lovelace.maison_courses": {
     "last_change": "la redirection Matteo ne se declenche plus en mode edition",
     "last_update": "2026-10-03T14:08:27.900104+02:00",
@@ -100,9 +105,9 @@
     "version": "0.6.0"
   },
   ".storage/lovelace.maison_noel": {
-    "last_change": "dashboard Noël v2.0.0 — sapin dessiné, 163 scènes Govee en local, blancs, zones/musique/DIY (cloud), programme, minuterie",
-    "last_update": "2026-12-06T17:05:37.701376+01:00",
-    "version": "0.1.0"
+    "last_change": "dashboard Camionette S30 v1.0.0 + intégration BLUETTI; fix(noel): cloud Govee v2.1.0",
+    "last_update": "2026-12-06T17:53:58.314549+01:00",
+    "version": "0.2.0"
   },
   ".storage/lovelace.maison_pollution": {
     "last_change": "la redirection Matteo ne se declenche plus en mode edition",
@@ -167,6 +172,11 @@
   "packages/calendriers.yaml": {
     "last_change": "grilles mensuelles famille et horaires pro, lumieres unifiees",
     "last_update": "2026-09-27T12:02:00.548425+02:00",
+    "version": "0.1.0"
+  },
+  "packages/camionnette.yaml": {
+    "last_change": "dashboard Camionette S30 v1.0.0 + intégration BLUETTI; fix(noel): cloud Govee v2.1.0",
+    "last_update": "2026-12-06T17:53:58.314549+01:00",
     "version": "0.1.0"
   },
   "packages/cave_alarme.yaml": {
@@ -419,6 +429,11 @@
     "last_update": "2026-10-21T20:07:33.412980+02:00",
     "version": "0.0.1"
   },
+  "www/plan3d/camionnette-card.js": {
+    "last_change": "dashboard Camionette S30 v1.0.0 + intégration BLUETTI; fix(noel): cloud Govee v2.1.0",
+    "last_update": "2026-12-06T17:53:58.314549+01:00",
+    "version": "0.1.0"
+  },
   "www/plan3d/cave-alarm-card.js": {
     "last_change": "cave sans boutons Reamer/+10 min",
     "last_update": "2026-10-12T01:27:11.255983+02:00",
@@ -470,9 +485,9 @@
     "version": "0.0.2"
   },
   "www/plan3d/noel-card.js": {
-    "last_change": "dashboard Noël v2.0.0 — sapin dessiné, 163 scènes Govee en local, blancs, zones/musique/DIY (cloud), programme, minuterie",
-    "last_update": "2026-12-06T17:05:37.701376+01:00",
-    "version": "0.2.0"
+    "last_change": "dashboard Camionette S30 v1.0.0 + intégration BLUETTI; fix(noel): cloud Govee v2.1.0",
+    "last_update": "2026-12-06T17:53:58.314549+01:00",
+    "version": "0.3.0"
   },
   "www/plan3d/raccourcis-card.js": {
     "last_change": "presences dans leur carte (bonsoir retire, arc solaire masque si manque de place)",
