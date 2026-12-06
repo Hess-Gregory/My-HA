@@ -6,127 +6,127 @@
     "items": [
       {
         "id": "6f116745aa124b76ba0a9a3386de46c7",
-        "url": "/hacsfiles/homeassistant_custom_dishwasher_card/homeassistant_custom_dishwasher_card.js?hacstag=1278975728042",
+        "url": "/local/community/homeassistant_custom_dishwasher_card/homeassistant_custom_dishwasher_card.js?v=1278975728042",
         "type": "module"
       },
       {
         "id": "5935e7fc3469495292f089b4218914e1",
-        "url": "/local/ookla_speedtest/ookla-speedtest-card.js?v=3.1.3",
+        "url": "/local/ookla_speedtest/ookla-speedtest-card.js?v=3.1.6",
         "type": "module"
       },
       {
         "id": "2b8999280e9f41239a32d8ef5435f9cc",
-        "url": "/local/ookla_speedtest/ookla-speedtest-minimal.js?v=3.1.3",
+        "url": "/local/ookla_speedtest/ookla-speedtest-minimal.js?v=3.1.6",
         "type": "module"
       },
       {
         "id": "1e69fc47f5a640b5adae49065e0116bf",
-        "url": "/local/ookla_speedtest/ookla-speedtest-compact.js?v=3.1.3",
+        "url": "/local/ookla_speedtest/ookla-speedtest-compact.js?v=3.1.6",
         "type": "module"
       },
       {
         "id": "a09d3ec1f7c34498ac90d9902e04a5e5",
-        "url": "/local/ookla_speedtest/ookla-speedtest-dashboard.js?v=3.1.3",
+        "url": "/local/ookla_speedtest/ookla-speedtest-dashboard.js?v=3.1.6",
         "type": "module"
       },
       {
         "id": "8ec89ec48e7143569755fae1d1e587da",
-        "url": "/local/ookla_speedtest/ookla-speedtest-card-simple.js?v=3.1.3",
+        "url": "/local/ookla_speedtest/ookla-speedtest-card-simple.js?v=3.1.6",
         "type": "module"
       },
       {
         "id": "1c24ac4179764debb7ebc8a0b36a4577",
-        "url": "/hacsfiles/Drag-And-Drop-Card/drag-and-drop-card.js?hacstag=1048641737208",
+        "url": "/local/community/Drag-And-Drop-Card/drag-and-drop-card.js?v=1048641737208",
         "type": "module"
       },
       {
         "id": "4123c06c0f4d405ab8ef5b16f36ad07d",
-        "url": "/hacsfiles/lovelace-card-mod/card-mod.js?hacstag=190927524421",
+        "url": "/local/community/lovelace-card-mod/card-mod.js?v=190927524421",
         "type": "module"
       },
       {
         "id": "16fe92453c404a298ae7547a1ef58ade",
-        "url": "/hacsfiles/card-mod-studio/card-mod-studio.js?hacstag=12308131190100",
+        "url": "/local/community/card-mod-studio/card-mod-studio.js?v=1230813119100",
         "type": "module"
       },
       {
         "id": "7d4717b8c81d48c996b6fab1d53c709b",
-        "url": "/hacsfiles/bticino_ha_extras/bticino-intercom-card.js?hacstag=1213849533202660",
+        "url": "/local/community/bticino_ha_extras/bticino-intercom-card.js?v=1213849533202660",
         "type": "module"
       },
       {
         "id": "4bf5b1e5c1f249bebd2705eb560f2a88",
-        "url": "/hacsfiles/lovelace-mushroom/mushroom.js?hacstag=444350375523",
+        "url": "/local/community/lovelace-mushroom/mushroom.js?v=444350375-v5.4.0",
         "type": "module"
       },
       {
         "id": "fd3520d4562f433cbfdedd6c081cda2f",
-        "url": "/hacsfiles/spotifyplus_card/spotifyplus_card.js?hacstag=8764888741077",
+        "url": "/local/community/spotifyplus_card/spotifyplus_card.js?v=8764888741077",
         "type": "module"
       },
       {
         "id": "58a1e9be7df64a9392e3b2849a40c879",
-        "url": "/hacsfiles/rss-news-card/rss-news-card.js?hacstag=1207357602152",
+        "url": "/local/community/rss-news-card/rss-news-card.js?v=1207357602152",
         "type": "module"
       },
       {
         "id": "4d9f995d2e3146b684e38c1e4805414e",
-        "url": "/hacsfiles/lovelace-blitzortung-lightning-card/blitzortung-lightning-card.js?hacstag=10163382001200",
+        "url": "/local/community/lovelace-blitzortung-lightning-card/blitzortung-lightning-card.js?v=10163382001204",
         "type": "module"
       },
       {
         "id": "95b94e96d12f450c99d77b6da541fedf",
-        "url": "/hacsfiles/mediocre-hass-media-player-cards/mediocre-hass-media-player-cards.js?hacstag=9446352370300",
+        "url": "/local/community/mediocre-hass-media-player-cards/mediocre-hass-media-player-cards.js?v=9446352370300",
         "type": "module"
       },
       {
         "id": "daa7d8fc1052411887c0b5a2b6317581",
-        "url": "/hacsfiles/yet-another-media-player/yet-another-media-player.js?hacstag=9991772982026101",
+        "url": "/local/community/yet-another-media-player/yet-another-media-player.js?v=999177298-2026.12.1",
         "type": "module"
       },
       {
         "id": "5a65b0d63d444d93beffc93a252c92f2",
-        "url": "/browser_mod.js?automatically-added&3.4.0",
+        "url": "/browser_mod.js?3.5.0",
         "type": "module"
       },
       {
         "id": "bf0072cd651f4e59874bb339bcbeaeb0",
-        "url": "/hacsfiles/button-card/button-card.js?hacstag=146194325701",
+        "url": "/local/community/button-card/button-card.js?v=146194325711",
         "type": "module"
       },
       {
         "id": "4b2f9ed9480a42658173b44862f5c372",
-        "url": "/hacsfiles/flex-table-card/flex-table-card.js?hacstag=15629205815",
+        "url": "/local/community/flex-table-card/flex-table-card.js?v=15629205815",
         "type": "module"
       },
       {
         "id": "a94ce5895073454ca5368d03b478eb3e",
-        "url": "/hacsfiles/weather-chart-card/weather-chart-card.js?hacstag=6655018292411",
+        "url": "/local/community/weather-chart-card/weather-chart-card.js?v=6655018292411",
         "type": "module"
       },
       {
         "id": "21a294f660514808a39c0e53dfed6f9f",
-        "url": "/hacsfiles/mini-graph-card/mini-graph-card-bundle.js?hacstag=1512800620130",
+        "url": "/local/community/mini-graph-card/mini-graph-card-bundle.js?v=1512800620130",
         "type": "module"
       },
       {
         "id": "930f90aa2d0e406d8d0f74b154b721d2",
-        "url": "/hacsfiles/apexcharts-card/apexcharts-card.js?hacstag=331701152223",
+        "url": "/local/community/apexcharts-card/apexcharts-card.js?v=331701152223",
         "type": "module"
       },
       {
         "id": "0e622ef8b3184312bf13d8772fed2a9b",
-        "url": "/hacsfiles/universal-remote-card/universal-remote-card.min.js?hacstag=6543936464122",
+        "url": "/local/community/universal-remote-card/universal-remote-card.min.js?v=654393646-4.12.6",
         "type": "module"
       },
       {
         "id": "d749f0bf3a8c411bbc0893914f46570c",
-        "url": "/hacsfiles/simple-swipe-card/simple-swipe-card.js?hacstag=970744650310",
+        "url": "/local/community/simple-swipe-card/simple-swipe-card.js?v=970744650310",
         "type": "module"
       },
       {
         "id": "7aa0b2c2b46b40a792ec9ee6ebffe127",
-        "url": "/hacsfiles/lovelace-qr-code-card/qr-code-card.js?hacstag=449381321120",
+        "url": "/local/community/lovelace-qr-code-card/qr-code-card.js?v=449381321120",
         "type": "module"
       },
       {
@@ -141,27 +141,27 @@
       },
       {
         "id": "8830b2824b494854b9674aeea8d8b85e",
-        "url": "/hacsfiles/vertical-stack-in-card/vertical-stack-in-card.js?hacstag=142051833114",
+        "url": "/local/community/vertical-stack-in-card/vertical-stack-in-card.js?v=142051833114",
         "type": "module"
       },
       {
         "id": "62f835ca898847669d937b858c85fee1",
-        "url": "/hacsfiles/calendar-card-pro/calendar-card-pro.js?hacstag=939311749420",
+        "url": "/local/community/calendar-card-pro/calendar-card-pro.js?v=939311749-v6.2.0",
         "type": "module"
       },
       {
         "id": "323be5f0629e43839d1f5a8aa10c6cab",
-        "url": "/hacsfiles/custom-brand-icons/custom-brand-icons.js?hacstag=3668620312026101",
+        "url": "/local/community/custom-brand-icons/custom-brand-icons.js?v=3668620312026120",
         "type": "module"
       },
       {
         "id": "2a4410b6c1154ed5ab88b5b483eade16",
-        "url": "/hacsfiles/custom-gauge-card/custom-gauge-card.js?hacstag=108442573222",
+        "url": "/local/community/custom-gauge-card/custom-gauge-card.js?v=1084425732260",
         "type": "module"
       },
       {
         "id": "5906e717a8f54acfbaf409a2ca627dd9",
-        "url": "/hacsfiles/gauge-card-pro/gauge-card-pro.js?hacstag=963750120250",
+        "url": "/local/community/gauge-card-pro/gauge-card-pro.js?v=963750120250",
         "type": "module"
       },
       {
@@ -176,22 +176,22 @@
       },
       {
         "id": "e2e2bb277c234d2ab5e66662acf9f109",
-        "url": "/hacsfiles/family-calendar-card/skylight-family-calendar-card.js?hacstag=1175055273313",
+        "url": "/local/community/family-calendar-card/skylight-family-calendar-card.js?v=1175055273313",
         "type": "module"
       },
       {
         "id": "b01a57ffd32b40a880d96d3e48b3b362",
-        "url": "/hacsfiles/decluttering-card/decluttering-card.js?hacstag=188686483100",
+        "url": "/local/community/decluttering-card/decluttering-card.js?v=188686483100",
         "type": "module"
       },
       {
         "id": "7e41074cca9d439aa8197f111754b53e",
-        "url": "/hacsfiles/lovelace-html-card/html-card.js?hacstag=193408399100",
+        "url": "/local/community/lovelace-html-card/html-card.js?v=193408399100",
         "type": "module"
       },
       {
         "id": "9f7a8a36d8b34d6fbfbd184d5e216b01",
-        "url": "/hacsfiles/kiosk-mode/kiosk-mode.js?hacstag=4973191281500",
+        "url": "/local/community/kiosk-mode/kiosk-mode.js?v=4973191281600",
         "type": "module"
       },
       {
@@ -262,6 +262,11 @@
       {
         "id": "9133a9f97c4b4b2f8126777425f2ad96",
         "url": "/local/plan3d/loc-hub-card.js?v=2.1.0-mvrye3q6",
+        "type": "module"
+      },
+      {
+        "id": "7cdeea20d1f44e3cbf13ac0c84ea2075",
+        "url": "/local/plan3d/noel-card.js?v=1.0.0-b",
         "type": "module"
       }
     ]

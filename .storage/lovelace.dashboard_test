@@ -26044,6 +26044,19 @@
               }
             }
           ]
+        },
+        {
+          "title": "Noël",
+          "path": "noel",
+          "icon": "mdi:pine-tree",
+          "type": "panel",
+          "cards": [
+            {
+              "type": "custom:noel-card",
+              "version": "1.0.0",
+              "date": "06/12/2026"
+            }
+          ]
         }
       ],
       "decluttering_templates": {

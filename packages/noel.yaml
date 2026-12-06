@@ -1,0 +1,45 @@
+# =====================================================================
+#  Noël – programme de la guirlande Govee (v1.0.0 · 06/12/2026)
+#  Doc : noel.md · Dashboard : maison-noel (carte noel-card.js)
+# =====================================================================
+input_boolean:
+  noel_programme:
+    name: "Noël - allumage automatique au coucher du soleil"
+    icon: mdi:string-lights
+
+input_datetime:
+  noel_extinction:
+    name: "Noël - heure d'extinction"
+    has_date: false
+    has_time: true
+    icon: mdi:clock-end
+
+automation:
+  - id: noel_guirlande_allumage
+    alias: "🎄 Noël - Guirlande allumée au coucher du soleil"
+    trigger:
+      - trigger: sun
+        event: sunset
+        offset: "-00:15:00"
+    condition:
+      - condition: state
+        entity_id: input_boolean.noel_programme
+        state: "on"
+      - condition: template
+        value_template: "{{ now().strftime('%H:%M') < states('input_datetime.noel_extinction')[:5] }}"
+    action:
+      - action: light.turn_on
+        target: { entity_id: light.guirlande_de_noel }
+
+  - id: noel_guirlande_extinction
+    alias: "🎄 Noël - Guirlande éteinte à l'heure choisie"
+    trigger:
+      - trigger: time
+        at: input_datetime.noel_extinction
+    condition:
+      - condition: state
+        entity_id: input_boolean.noel_programme
+        state: "on"
+    action:
+      - action: light.turn_off
+        target: { entity_id: light.guirlande_de_noel }
