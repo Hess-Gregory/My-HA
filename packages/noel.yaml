@@ -1,12 +1,17 @@
-# [AUTO-VERSION] v0.1.0 | 06/12/2026 16:17 | dashboard Noël v1.0.0 (vue test) — guirlande, ambiances, programme coucher du soleil / extinction
 # =====================================================================
-#  Noël – programme de la guirlande Govee (v1.0.0 · 06/12/2026)
-#  Doc : noel.md · Dashboard : maison-noel (carte noel-card.js)
+#  Noël – sapin de la salle à manger (guirlande Govee H70C5)
+#  v2.0.0 · 06/12/2026 · Doc : noel.md · Dashboard : maison-noel (noel-card.js)
 # =====================================================================
 input_boolean:
   noel_programme:
-    name: "Noël - allumage automatique au coucher du soleil"
+    name: "Noël - programme automatique"
     icon: mdi:string-lights
+
+input_select:
+  noel_allumage_mode:
+    name: "Noël - mode d'allumage"
+    options: ["Coucher du soleil", "Heure fixe"]
+    icon: mdi:weather-sunset-down
 
 input_datetime:
   noel_extinction:
@@ -14,18 +19,42 @@ input_datetime:
     has_date: false
     has_time: true
     icon: mdi:clock-end
+  noel_allumage:
+    name: "Noël - heure d'allumage (mode heure fixe)"
+    has_date: false
+    has_time: true
+    icon: mdi:clock-start
+
+input_text:
+  noel_ambiance:
+    name: "Noël - ambiance en cours"
+    max: 100
+    icon: mdi:palette
+
+timer:
+  noel_minuterie:
+    name: "Noël - minuterie d'extinction"
+    icon: mdi:timer-outline
 
 automation:
   - id: noel_guirlande_allumage
-    alias: "🎄 Noël - Guirlande allumée au coucher du soleil"
+    alias: "🎄 Noël - Allumage du sapin (programme)"
     trigger:
       - trigger: sun
         event: sunset
         offset: "-00:15:00"
+        id: soleil
+      - trigger: time
+        at: input_datetime.noel_allumage
+        id: heure
     condition:
       - condition: state
         entity_id: input_boolean.noel_programme
         state: "on"
+      - condition: template
+        value_template: >
+          {{ (trigger.id == 'soleil' and is_state('input_select.noel_allumage_mode', 'Coucher du soleil'))
+             or (trigger.id == 'heure' and is_state('input_select.noel_allumage_mode', 'Heure fixe')) }}
       - condition: template
         value_template: "{{ now().strftime('%H:%M') < states('input_datetime.noel_extinction')[:5] }}"
     action:
@@ -33,7 +62,7 @@ automation:
         target: { entity_id: light.guirlande_de_noel }
 
   - id: noel_guirlande_extinction
-    alias: "🎄 Noël - Guirlande éteinte à l'heure choisie"
+    alias: "🎄 Noël - Extinction du sapin (programme)"
     trigger:
       - trigger: time
         at: input_datetime.noel_extinction
@@ -41,6 +70,16 @@ automation:
       - condition: state
         entity_id: input_boolean.noel_programme
         state: "on"
+    action:
+      - action: light.turn_off
+        target: { entity_id: light.guirlande_de_noel }
+
+  - id: noel_guirlande_minuterie
+    alias: "🎄 Noël - Fin de la minuterie"
+    trigger:
+      - trigger: event
+        event_type: timer.finished
+        event_data: { entity_id: timer.noel_minuterie }
     action:
       - action: light.turn_off
         target: { entity_id: light.guirlande_de_noel }

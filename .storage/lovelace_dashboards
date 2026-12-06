@@ -263,6 +263,15 @@
         "require_admin": false,
         "show_in_sidebar": true,
         "mode": "storage"
+      },
+      {
+        "id": "maison_noel",
+        "url_path": "maison-noel",
+        "title": "Noël",
+        "icon": "mdi:pine-tree",
+        "show_in_sidebar": true,
+        "require_admin": false,
+        "mode": "storage"
       }
     ]
   }
