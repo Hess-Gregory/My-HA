@@ -94,6 +94,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: BluettiConfigEntry) -> b
     # print(products.data[0].__class__)
     # print(products.data)
 
+    # PATCH maison (07/12/2026) : l'appareil a ete retire des options par erreur
+    # (faux 'isBindByCurUser=0') -> on reactive automatiquement les appareils lies au compte
+    if not enabled_devices:
+        bound = [p.sn for p in all_products if str(getattr(p, "isBindByCurUser", "")) == "1"]
+        if bound:
+            enabled_devices = bound
+            hass.config_entries.async_update_entry(entry, options={**entry.options, "devices": bound})
+            __LOGGER__.warning("BLUETTI: appareils reactives automatiquement: %s", bound)
+
     selected_products = [p for p in all_products if p.sn in enabled_devices]
 
     # check ble key is ok
