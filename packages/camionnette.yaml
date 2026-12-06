@@ -1,0 +1,122 @@
+# camionnette.yaml — maison_camionnette v1.0.0 · 06/12/2026
+# Camionnette S30 : batterie BLUETTI Elite 30 V2 (intégration officielle « bluetti », cloud + Bluetooth).
+# La batterie n'envoie ses données que sur le Wi-Fi de la maison : on garde la dernière valeur connue.
+# Doc : camionnette.md
+
+input_boolean:
+  camionnette_alertes:
+    name: Camionnette – alertes batterie
+    icon: mdi:bell-ring
+
+input_number:
+  camionnette_seuil_bas:
+    name: Camionnette – seuil batterie basse
+    min: 5
+    max: 50
+    step: 5
+    unit_of_measurement: "%"
+    icon: mdi:battery-alert
+
+template:
+  - sensor:
+      # niveau de batterie, dernière valeur connue (reste affichée quand la camionnette est partie)
+      - name: Camionnette batterie
+        unique_id: camionnette_batterie
+        unit_of_measurement: "%"
+        device_class: battery
+        state_class: measurement
+        state: >
+          {% set ns = namespace(e='') %}
+          {% for e in integration_entities('bluetti') | select('match', 'sensor\.') %}
+            {% if ns.e == '' and state_attr(e, 'device_class') == 'battery' %}{% set ns.e = e %}{% endif %}
+          {% endfor %}
+          {% set v = states(ns.e) if ns.e else 'unknown' %}
+          {{ v | float | round(0) if is_number(v) else (this.state if is_number(this.state) else none) }}
+        attributes:
+          source: >
+            {% set ns = namespace(e='') %}
+            {% for e in integration_entities('bluetti') | select('match', 'sensor\.') %}
+              {% if ns.e == '' and state_attr(e, 'device_class') == 'battery' %}{% set ns.e = e %}{% endif %}
+            {% endfor %}
+            {{ ns.e }}
+  - binary_sensor:
+      # vrai quand la batterie envoie des données en direct (Wi-Fi maison)
+      - name: Camionnette connectée
+        unique_id: camionnette_connectee
+        device_class: connectivity
+        state: >
+          {% set ns = namespace(e='') %}
+          {% for e in integration_entities('bluetti') | select('match', 'sensor\.') %}
+            {% if ns.e == '' and state_attr(e, 'device_class') == 'battery' %}{% set ns.e = e %}{% endif %}
+          {% endfor %}
+          {{ ns.e != '' and is_number(states(ns.e)) }}
+
+automation:
+  - id: camionnette_retour_batterie_basse
+    alias: Camionnette – retour avec batterie basse
+    mode: single
+    trigger:
+      - platform: state
+        entity_id: binary_sensor.camionnette_connectee
+        from: "off"
+        to: "on"
+        for: "00:02:00"
+    condition:
+      - condition: state
+        entity_id: input_boolean.camionnette_alertes
+        state: "on"
+      - condition: template
+        value_template: >
+          {{ states('sensor.camionnette_batterie') | float(100) < states('input_number.camionnette_seuil_bas') | float(20) }}
+    action:
+      - service: notify.mobile_app_samsung_greg
+        data:
+          title: 🚐 Camionnette rentrée
+          message: >
+            Batterie à {{ states('sensor.camionnette_batterie') | int(0) }} % : pense à la recharger.
+
+  - id: camionnette_charge_terminee
+    alias: Camionnette – charge terminée
+    mode: single
+    trigger:
+      - platform: numeric_state
+        entity_id: sensor.camionnette_batterie
+        above: 99
+    condition:
+      - condition: state
+        entity_id: input_boolean.camionnette_alertes
+        state: "on"
+      - condition: state
+        entity_id: binary_sensor.camionnette_connectee
+        state: "on"
+    action:
+      - service: notify.mobile_app_samsung_greg
+        data:
+          title: 🔋 Camionnette chargée
+          message: La batterie de la camionnette est à 100 %.
+
+  - id: camionnette_batterie_vide
+    alias: Camionnette – batterie vide depuis 2 jours
+    mode: single
+    trigger:
+      - platform: numeric_state
+        entity_id: sensor.camionnette_batterie
+        below: 10
+        for: "48:00:00"
+      - platform: time
+        at: "18:47:00"
+    condition:
+      - condition: state
+        entity_id: input_boolean.camionnette_alertes
+        state: "on"
+      - condition: template
+        value_template: >
+          {{ states('sensor.camionnette_batterie') | float(100) < 10
+             and (now() - states.sensor.camionnette_batterie.last_changed).total_seconds() > 172800 }}
+    action:
+      - service: notify.mobile_app_samsung_greg
+        data:
+          title: ⚠️ Batterie camionnette vide
+          message: >
+            La batterie est à {{ states('sensor.camionnette_batterie') | int(0) }} % depuis plus de 2 jours.
+            Recharge-la pour éviter une décharge profonde.

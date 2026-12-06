@@ -1,0 +1,31 @@
+# Camionette S30 – batterie BLUETTI Elite 30 V2 (v1.0.0 · 06/12/2026)
+
+Dashboard **Camionette S30** (`/maison-camionnette/camionnette`), visible par toute la famille sauf Matteo.
+Carte : `/config/www/plan3d/camionnette-card.js` · package : `packages/camionnette.yaml`.
+
+## Ce que montre le dashboard
+- Camionnette dessinée avec le niveau de batterie, état (en charge / en décharge / au repos / hors ligne), autonomie ou temps avant la charge complète, énergie restante (288 Wh).
+- Flux d'énergie en direct : secteur et solaire → batterie → sorties AC et DC.
+- Commandes : sortie AC, sortie DC, ECO AC/DC, veille, mode de fonctionnement (bloquées hors ligne).
+- Indicateurs : en ligne (Wi-Fi maison), Bluetooth, heure de la dernière mise à jour.
+- Historique de charge 24 h / 7 jours (min, max).
+- Réglage des alertes et liste de toutes les mesures.
+
+## Intégration
+- Intégration officielle BLUETTI v1.0.6 copiée dans `custom_components/bluetti` (HACS n'est pas installé sur ce HA).
+- Connexion par le compte Bluetti (OAuth) : c'est Grégory qui se connecte.
+- Les entités sont trouvées automatiquement (plateforme `bluetti`) ; aucune entité codée en dur.
+- La batterie n'envoie ses données que sur le Wi-Fi de la maison : loin de la maison, le dashboard garde la dernière valeur connue.
+
+## Entités du package
+- `sensor.camionnette_batterie` : niveau de batterie, dernière valeur connue.
+- `binary_sensor.camionnette_connectee` : la batterie envoie des données en direct.
+- `input_boolean.camionnette_alertes`, `input_number.camionnette_seuil_bas` (20 % par défaut).
+
+## Alertes (téléphone de Greg)
+- Retour à la maison avec une batterie sous le seuil (2 min après reconnexion).
+- Charge terminée (100 %).
+- Batterie sous 10 % depuis plus de 2 jours (contrôle aussi chaque jour à 18:47).
+
+## Historique
+- 1.0.0 (06/12/2026) : création du dashboard, du package et installation de l'intégration.

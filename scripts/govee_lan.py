@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Pilotage d'un appareil Govee (guirlande H70C5) — v2.0.0 · 06/12/2026
+"""Pilotage d'un appareil Govee (guirlande H70C5) — v2.1.0 · 06/12/2026
 LOCAL (LAN API, UDP, sans cloud) :
   status | on | off | brightness N | rgb R G B | kelvin K | scene SCENE_ID | catalog
 CLOUD (API officielle Govee, clé dans secrets.yaml « govee_api_key ») :
@@ -104,7 +104,16 @@ def api(path, payload=None, method="POST"):
         raise RuntimeError("no_key")
     body = None if payload is None else json.dumps({"requestId": str(uuid.uuid4()), "payload": payload}).encode()
     req = urllib.request.Request(CLOUD + path, data=body, method=method, headers={"Govee-API-Key": k, "Content-Type": "application/json"})
-    return json.loads(urllib.request.urlopen(req, timeout=20).read())
+    try:
+        r = json.loads(urllib.request.urlopen(req, timeout=20).read())
+    except urllib.error.HTTPError as e:
+        try:
+            r = json.loads(e.read())
+        except Exception:
+            raise RuntimeError("HTTP %s" % e.code)
+    if r.get("code", 200) != 200:
+        raise RuntimeError("Govee %s : %s" % (r.get("code"), r.get("msg") or r.get("message") or "erreur"))
+    return r
 
 def control(ctype, inst, value):
     return api("/device/control", {"sku": SKU, "device": DEVICE, "capability": {"type": ctype, "instance": inst, "value": value}})
@@ -133,41 +142,52 @@ def caps():
             out["diy"] = [{"name": o["name"], "id": o["value"]} for o in opts]
         except Exception:
             out["diy"] = []
-    except RuntimeError:
-        out = {"updated": out["updated"], "cloud": "no_key"}
+    except RuntimeError as e:
+        out = {"updated": out["updated"], "cloud": "no_key"} if str(e) == "no_key" else {"updated": out["updated"], "cloud": "error", "error": str(e)[:120]}
     except Exception as e:
         out = {"updated": out["updated"], "cloud": "error", "error": str(e)[:120]}
     json.dump(out, open(CAPS, "w"))
     print(out.get("cloud"))
 
-ip, cmd, args = sys.argv[1], sys.argv[2], sys.argv[3:]
-if cmd == "status":
-    st = status(ip)
-    c = st.get("color") or {}
-    print(json.dumps({"state": "on" if st.get("onOff") == 1 else ("off" if st else "unavailable"),
-                      "brightness": st.get("brightness", 0), "r": c.get("r", 255), "g": c.get("g", 255),
-                      "b": c.get("b", 255), "kelvin": st.get("colorTemInKelvin", 0)}))
-elif cmd == "on":
-    send(ip, "turn", {"value": 1})
-elif cmd == "off":
-    send(ip, "turn", {"value": 0})
-elif cmd == "brightness":
-    send(ip, "brightness", {"value": max(1, min(100, int(float(args[0]))))})
-elif cmd == "rgb":
-    send(ip, "colorwc", {"color": {"r": int(args[0]), "g": int(args[1]), "b": int(args[2])}, "colorTemInKelvin": 0})
-elif cmd == "kelvin":
-    send(ip, "colorwc", {"color": {"r": 0, "g": 0, "b": 0}, "colorTemInKelvin": max(2000, min(9000, int(float(args[0]))))})
-elif cmd == "scene":
-    play_scene(ip, args[0])
-elif cmd == "catalog":
-    catalog()
-elif cmd == "caps":
-    caps()
-elif cmd == "music":
-    control("devices.capabilities.music_setting", "musicMode", {"musicMode": int(args[0]), "sensitivity": int(args[1]) if len(args) > 1 else 60, "autoColor": 1})
-elif cmd == "seg":
-    control("devices.capabilities.segment_color_setting", "segmentedColorRgb", {"segment": [int(x) for x in args[1].split(",")], "rgb": int(args[0])})
-elif cmd == "segbr":
-    control("devices.capabilities.segment_color_setting", "segmentedBrightness", {"segment": [int(x) for x in args[1].split(",")], "brightness": int(args[0])})
-elif cmd == "diy":
-    control("devices.capabilities.dynamic_scene", "diyScene", int(args[0]))
+def main(ip, cmd, args):
+    if cmd == "status":
+        st = status(ip)
+        c = st.get("color") or {}
+        print(json.dumps({"state": "on" if st.get("onOff") == 1 else ("off" if st else "unavailable"),
+                          "brightness": st.get("brightness", 0), "r": c.get("r", 255), "g": c.get("g", 255),
+                          "b": c.get("b", 255), "kelvin": st.get("colorTemInKelvin", 0)}))
+    elif cmd == "on":
+        send(ip, "turn", {"value": 1})
+    elif cmd == "off":
+        send(ip, "turn", {"value": 0})
+    elif cmd == "brightness":
+        send(ip, "brightness", {"value": max(1, min(100, int(float(args[0]))))})
+    elif cmd == "rgb":
+        send(ip, "colorwc", {"color": {"r": int(args[0]), "g": int(args[1]), "b": int(args[2])}, "colorTemInKelvin": 0})
+    elif cmd == "kelvin":
+        send(ip, "colorwc", {"color": {"r": 0, "g": 0, "b": 0}, "colorTemInKelvin": max(2000, min(9000, int(float(args[0]))))})
+    elif cmd == "scene":
+        play_scene(ip, args[0])
+    elif cmd == "catalog":
+        catalog()
+    elif cmd == "caps":
+        caps()
+    elif cmd == "music":
+        control("devices.capabilities.music_setting", "musicMode", {"musicMode": int(args[0]), "sensitivity": int(args[1]) if len(args) > 1 else 60, "autoColor": 1})
+    elif cmd == "seg":
+        control("devices.capabilities.segment_color_setting", "segmentedColorRgb", {"segment": [int(x) for x in args[1].split(",")], "rgb": int(args[0])})
+    elif cmd == "segbr":
+        control("devices.capabilities.segment_color_setting", "segmentedBrightness", {"segment": [int(x) for x in args[1].split(",")], "brightness": int(args[0])})
+    elif cmd == "diy":
+        control("devices.capabilities.dynamic_scene", "diyScene", int(args[0]))
+
+if __name__ == "__main__":
+    try:
+        main(sys.argv[1], sys.argv[2], sys.argv[3:])
+    except RuntimeError as e:
+        msg = "Clé API Govee absente de secrets.yaml" if str(e) == "no_key" else str(e)
+        sys.stderr.write(msg + "\n")
+        sys.exit(2)
+    except (urllib.error.URLError, OSError) as e:
+        sys.stderr.write("Réseau : %s\n" % e)
+        sys.exit(3)

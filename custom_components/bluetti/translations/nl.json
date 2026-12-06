@@ -1,0 +1,95 @@
+{
+    "config": {
+        "abort": {
+            "already_configured": "Account is al geconfigureerd",
+            "already_in_progress": "Configuratieproces is al bezig",
+            "authorize_url_timeout": "Time-out bij het genereren van de autorisatie-URL.",
+            "missing_configuration": "De component is niet geconfigureerd. Volg de documentatie.",
+            "no_url_available": "Geen URL beschikbaar. Voor meer informatie over deze fout, [bekijk de helpsectie]({docs_url})",
+            "oauth_error": "Ongeldige tokengegevens ontvangen.",
+            "oauth_failed": "Fout bij het verkrijgen van toegangstoken.",
+            "oauth_timeout": "Time-out bij het ophalen van OAuth-token.",
+            "oauth_unauthorized": "OAuth-autorisatiefout bij het verkrijgen van toegangstoken.",
+            "user_rejected_authorize": "Accountkoppeling geweigerd: {error}",
+            "all_devices_exists": "Alle apparaten en fysieke items onder dit account zijn al opgenomen in het BLUETTI-integratiepakket.",
+            "no_devices_available": "Het huidige account heeft geen beschikbare apparaten.",
+            "no_bluetooth_devices_matched": "Geen Bluetooth apparaten gevonden."
+        },
+        "create_entry": {
+            "default": "Succesvol geverifieerd"
+        },
+        "step": {
+            "pick_implementation": {
+              "title": "Kies een authenticatiemethode"
+            },
+            "select_devices": {
+                "data": {
+                    "devices": "Apparaten selecteren",
+                    "control_mode": "Besturingsmodus"
+                },
+                "data_options": {
+                    "control_mode": {
+                        "cloud": "Cloudbesturing",
+                        "bluetooth": "Bluetoothbesturing"
+                    }
+                }
+            }
+        }
+    },
+    "entity": {
+        "sensor": {
+            "soc": {
+                "name": "Batterij-SoC"
+            },
+            "pvalltotalpower": {
+                "name": "PV-ingangsvermogen"
+            },
+            "gridalltotalpower": {
+                "name": "Netingangsvermogen"
+            },
+            "acloadalltotalpower": {
+                "name": "AC-uitgangsvermogen"
+            },
+            "dcloadalltotalpower": {
+                "name": "DC-uitgangsvermogen"
+            },
+            "dsgfulltime": {
+                "name": "Resterende looptijd"
+            },
+            "chgfulltime": {
+                "name": "Geschatte tijd tot vol"
+            },
+            "invworkstate": {
+                "name": "Omvormerstatus"
+            },
+            "gridpowerimport": {
+                "name": "Netafnamevermogen"
+            },
+            "gridpowerexport": {
+                "name": "Terugleververmogen"
+            }
+        },
+        "switch": {
+            "setctrlac": {
+                "name": "AC-uitgang"
+            },
+            "setctrlstandby": {
+                "name": "Stand-by"
+            },
+            "setctrldc": {
+                "name": "DC-uitgang"
+            },
+            "setdceco": {
+                "name": "DC-ECO"
+            },
+            "setaceco": {
+                "name": "AC-ECO"
+            }
+        },
+        "select": {
+            "setctrlworkmodebalco": {
+                "name": "Werkmodus"
+            }
+        }
+    }
+}

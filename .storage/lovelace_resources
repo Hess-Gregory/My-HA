@@ -266,7 +266,12 @@
       },
       {
         "id": "7cdeea20d1f44e3cbf13ac0c84ea2075",
-        "url": "/local/plan3d/noel-card.js?v=2.0.0",
+        "url": "/local/plan3d/noel-card.js?v=2.1.0",
+        "type": "module"
+      },
+      {
+        "id": "4b0a1c07fdd74ff8b771b0d26a455b76",
+        "url": "/local/plan3d/camionnette-card.js?v=1.0.0",
         "type": "module"
       }
     ]

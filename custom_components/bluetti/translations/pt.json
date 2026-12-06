@@ -1,0 +1,95 @@
+{
+    "config": {
+        "abort": {
+            "already_configured": "A conta já está configurada",
+            "already_in_progress": "O processo de configuração já se encontra em progresso",
+            "authorize_url_timeout": "Tempo para gerar URL de autenticação esgotado.",
+            "missing_configuration": "O componente não está configurado. Por favor, consulte e siga a documentação.",
+            "no_url_available": "Nenhum URL disponível. Para mais informação sobre este erro, [consulte a secção de ajuda]({docs_url})",
+            "oauth_error": "Recebidos dados de token invalidos.",
+            "oauth_failed": "Erro durante a obtenção do token de acesso.",
+            "oauth_timeout": "Tempo para resolver o token de OAuth esgotado.",
+            "oauth_unauthorized": "Erro de autorização OAuth durante a obtenção do token de acesso.",
+            "user_rejected_authorize": "Vinculação de conta rejeitada: {error}",
+			"all_devices_exists": "Todos os dispositivos e itens físicos desta conta já foram incluídos no pacote de integração BLUETTI.",
+            "no_devices_available": "A conta actual não tem dispositivos disponíveis/compatíveis.",
+            "no_bluetooth_devices_matched": "Nenhum dispositivo Bluetooth encontrado."
+        },
+        "create_entry": {
+            "default": "Autenticação bem sucedida"
+        },
+        "step": {
+            "pick_implementation": {
+                "title": "Escolha o metodo de autenticação"
+            },
+            "select_devices": {
+                "data": {
+                    "devices": "Selecionar Dispositivos",
+                    "control_mode": "Modo de Controlo"
+                },
+                "data_options": {
+                    "control_mode": {
+                        "cloud": "Controlo na Nuvem",
+                        "bluetooth": "Controlo Bluetooth"
+                    }
+                }
+            }
+        }
+    },
+    "entity": {
+        "sensor": {
+            "soc": {
+                "name": "SoC da bateria"
+            },
+            "pvalltotalpower": {
+                "name": "Potência de entrada PV"
+            },
+            "gridalltotalpower": {
+                "name": "Potência de entrada da rede"
+            },
+            "acloadalltotalpower": {
+                "name": "Potência de saída CA"
+            },
+            "dcloadalltotalpower": {
+                "name": "Potência de saída CC"
+            },
+            "dsgfulltime": {
+                "name": "Tempo restante"
+            },
+            "chgfulltime": {
+                "name": "Tempo estimado de carga"
+            },
+            "invworkstate": {
+                "name": "Estado do inversor"
+            },
+            "gridpowerimport": {
+                "name": "Potência importada da rede"
+            },
+            "gridpowerexport": {
+                "name": "Potência injetada na rede"
+            }
+        },
+        "switch": {
+            "setctrlac": {
+                "name": "Saída CA"
+            },
+            "setctrlstandby": {
+                "name": "Modo de espera"
+            },
+            "setctrldc": {
+                "name": "Saída CC"
+            },
+            "setdceco": {
+                "name": "CC-ECO"
+            },
+            "setaceco": {
+                "name": "CA-ECO"
+            }
+        },
+        "select": {
+            "setctrlworkmodebalco": {
+                "name": "Modo de Operação"
+            }
+        }
+    }
+}

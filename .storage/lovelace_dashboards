@@ -272,6 +272,15 @@
         "show_in_sidebar": true,
         "require_admin": false,
         "mode": "storage"
+      },
+      {
+        "id": "maison_camionnette",
+        "url_path": "maison-camionnette",
+        "title": "Camionette S30",
+        "icon": "mdi:van-utility",
+        "show_in_sidebar": true,
+        "require_admin": false,
+        "mode": "storage"
       }
     ]
   }

@@ -1,4 +1,4 @@
-/* noel-card.js — maison_noel v2.0.0 · 06/12/2026
+/* noel-card.js — maison_noel v2.1.0 · 06/12/2026
    Sapin de la salle à manger — guirlande Govee H70C5 (30 m, RGBWIC)
    Local (LAN) : marche/arrêt, luminosité, couleurs, blancs, 130+ scènes Govee.
    Cloud (clé API dans secrets.yaml) : modes musique, couleur par zones, DIY. */
@@ -20,6 +20,17 @@
     set hass(h) { this._h = h; if (!this._b) this._build(); this._upd(); }
     _call(d, s, data, ent) { return this._h.callService(d, s, data || {}, ent ? { entity_id: ent } : undefined).catch((e) => this._toast('Erreur : ' + (e.message || e))); }
     _sh(cmd, val) { return this._call(...SH(cmd, val)).then(() => setTimeout(() => this._call('homeassistant', 'update_entity', {}, S), 1200)); }
+    // commandes cloud : on lit la réponse du script pour afficher l'erreur éventuelle
+    async _cl(cmd, val, ok) {
+      try {
+        const r = await this._h.callWS({ type: 'call_service', domain: 'shell_command', service: 'govee_guirlande', service_data: { cmd, val: val == null ? '' : String(val) }, return_response: true });
+        const o = (r && r.response) || {};
+        if (o.returncode) { this._toast('☁️ ' + String(o.stderr || o.stdout || 'erreur cloud').trim().split('\n').pop().slice(0, 90)); return false; }
+        if (ok) this._toast(ok);
+        setTimeout(() => this._call('homeassistant', 'update_entity', {}, S), 1200);
+        return true;
+      } catch (e) { this._toast('Erreur : ' + (e.message || e)); return false; }
+    }
     _amb(t) { return this._call('input_text', 'set_value', { value: String(t).slice(0, 100) }, AMB); }
     _toast(t) { const e = this.shadowRoot.querySelector('.toast'); e.textContent = t; e.classList.add('on'); clearTimeout(this._tt); this._tt = setTimeout(() => e.classList.remove('on'), 2600); }
     async _load() {
@@ -27,6 +38,12 @@
       [this.catalog, this.caps] = await Promise.all([get('govee_h70c5_scenes.json'), get('govee_h70c5_caps.json')]);
       this._fav = (() => { try { return JSON.parse(localStorage.getItem('noel_fav') || '[]'); } catch (e) { return []; } })();
       this._renderTab();
+      // clé ajoutée après coup : on revérifie le cloud tout seul (max 1 fois / 2 min)
+      if (!this._cloudOk() && Date.now() - (window.__noelCapsTry || 0) > 120000) {
+        window.__noelCapsTry = Date.now();
+        await this._cl('caps');
+        const c = await get('govee_h70c5_caps.json'); if (c) { this.caps = c; this._renderTab(); }
+      }
     }
     _tree() {
       // sapin : 4 étages, guirlande en spirale (4,5 tours) devant/derrière
@@ -144,7 +161,7 @@
       <div class="pane"></div>
     </div>
   </div>
-  <div class="foot">✎ <b>maison_noel</b> · v${esc(this.cfg.version || '2.0.0')} · ${esc(this.cfg.date || new Date().toLocaleDateString('fr-BE'))} · Conçu et maintenu par Gregory via Claude AI</div>
+  <div class="foot">✎ <b>maison_noel</b> · v${esc(this.cfg.version || '2.1.0')} · ${esc(this.cfg.date || new Date().toLocaleDateString('fr-BE'))} · Conçu et maintenu par Gregory via Claude AI</div>
   <div class="toast"></div>
 </div>`;
       r.querySelector('.w').addEventListener('click', (e) => this._click(e));
@@ -167,25 +184,25 @@
         if (e.target.closest('.fv')) { const f = new Set(this._fav); f.has(v) ? f.delete(v) : f.add(v); this._fav = [...f]; try { localStorage.setItem('noel_fav', JSON.stringify(this._fav)); } catch (er) {} this._renderTab(); return; }
         const s = this._scene(v); this._sh('scene', v); this._amb('Scène : ' + (s ? s.name : v)); this._toast('✨ ' + (s ? s.name : 'Scène'));
       }
-      else if (a === 'mus') { const s = this.shadowRoot.querySelector('.sens'); this._sh('music', v + ' ' + (s ? s.value : 60)); this._amb('Musique : ' + b.textContent.trim()); this._toast('🎵 Mode musique'); }
-      else if (a === 'diy') { this._sh('diy', v); this._amb('DIY : ' + b.textContent.trim()); }
+      else if (a === 'mus') { const s = this.shadowRoot.querySelector('.sens'); this._cl('music', v + ' ' + (s ? s.value : 60), '🎵 Mode musique').then((k) => k && this._amb('Musique : ' + b.textContent.trim())); }
+      else if (a === 'diy') { this._cl('diy', v, '🎨 DIY').then((k) => k && this._amb('DIY : ' + b.textContent.trim())); }
       else if (a === 'segall') { const n = this._nseg(); this.sel = new Set(Array.from({ length: n }, (_, i) => i)); this._paintSel(); }
       else if (a === 'segnone') { this.sel.clear(); this._paintSel(); }
       else if (a === 'segapply') {
         if (!this.sel.size) return this._toast('Touche des ampoules du sapin pour choisir les zones');
         const c = this.shadowRoot.querySelector('.segc').value, n = parseInt(c.slice(1), 16);
         this._segCol = this._segCol || {}; [...this.sel].forEach((s) => (this._segCol[s] = c));
-        this._sh('seg', n + ' ' + [...this.sel].sort((x, y) => x - y).join(',')); this._amb('Couleurs par zones'); this._paint();
+        this._cl('seg', n + ' ' + [...this.sel].sort((x, y) => x - y).join(','), '🧩 Zones colorées').then((k) => k && this._amb('Couleurs par zones')); this._paint();
       }
       else if (a === 'segpat') {
         const n = this._nseg(), cols = v.split(','); this._segCol = {};
         const groups = {}; for (let i = 0; i < n; i++) { const c = cols[i % cols.length]; this._segCol[i] = c; (groups[c] = groups[c] || []).push(i); }
-        Object.entries(groups).reduce((p, [c, segs]) => p.then(() => this._call(...SH('seg', parseInt(c.slice(1), 16) + ' ' + segs.join(',')))), Promise.resolve()).then(() => this._toast('🧩 Motif appliqué'));
+        Object.entries(groups).reduce((p, [c, segs]) => p.then((k) => k !== false && this._cl('seg', parseInt(c.slice(1), 16) + ' ' + segs.join(','))), Promise.resolve()).then((k) => k && this._toast('🧩 Motif appliqué'));
         this._amb('Motif : ' + b.title); this._paint();
       }
       else if (a === 'tmr') { if (v === '0') this._call('timer', 'cancel', {}, TMR); else { const m = +v; this._call('timer', 'start', { duration: `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}:00` }, TMR); this._toast(`⏳ Extinction dans ${m >= 60 ? m / 60 + ' h' : m + ' min'}`); } }
       else if (a === 'prog') this._call('input_boolean', 'toggle', {}, 'input_boolean.noel_programme');
-      else if (a === 'refresh') { this._toast('Mise à jour…'); this._call(...SH('catalog')).then(() => this._call(...SH('caps'))).then(() => setTimeout(() => this._load(), 2500)); }
+      else if (a === 'refresh') { this._toast('Mise à jour…'); window.__noelCapsTry = Date.now(); this._cl('catalog').then(() => this._cl('caps')).then(() => this._load()).then(() => this._toast(this._cloudOk() ? '☁️ Cloud Govee connecté' : '☁️ Cloud : ' + ((this.caps && (this.caps.error || this.caps.cloud)) || '?'))); }
     }
     _chg(e) {
       const t = e.target;
@@ -210,7 +227,7 @@
     _cloudMsg() {
       const st = this.caps ? this.caps.cloud : 'absent';
       return `<div class="note">Cette fonction passe par le <b>cloud Govee officiel</b> (le réseau local ne la permet pas).<br>
-        ${st === 'no_key' || st === 'absent' ? `Pour l'activer, ajoute dans <b>secrets.yaml</b> la ligne <b>govee_api_key: ta_clé</b>, puis touche « Mettre à jour » dans l'onglet Infos.` : `Erreur cloud : ${esc(this.caps.error || '')}`}</div>`;
+        ${st === 'no_key' || st === 'absent' ? `Pour l'activer, ajoute dans <b>secrets.yaml</b> la ligne <b>govee_api_key: ta_clé</b>. La carte la détecte toute seule (ou touche « Mettre à jour » dans l'onglet Infos).` : `Erreur cloud : ${esc(this.caps.error || '')}`}</div>`;
     }
     _renderTab() {
       const r = this.shadowRoot; if (!r) return;

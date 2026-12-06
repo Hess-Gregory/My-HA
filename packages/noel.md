@@ -1,4 +1,4 @@
-# Noël – sapin de la salle à manger (v2.0.0 · 06/12/2026)
+# Noël – sapin de la salle à manger (v2.1.0 · 06/12/2026)
 
 Package : `packages/noel.yaml` · Carte : `www/plan3d/noel-card.js` · Dashboard : **maison-noel** (menu « Noël », invisible pour Matteo).
 Guirlande : Govee Christmas String Lights 2 **H70C5** (30 m, RGBWIC), voir `guirlande_govee.md`.
@@ -27,4 +27,5 @@ Shape Mapping (vidéo), création d'effets DIY, bot IA, DreamView, Matter/Alexa/
 
 ## Historique
 - 1.0.0 (06/12/2026) : première version.
+- 2.1.0 (06/12/2026) : cloud Govee — la carte détecte seule la clé ajoutée dans secrets.yaml, les erreurs du cloud (clé refusée, quota, réseau) s'affichent à l'écran ; le script vérifie le code de réponse Govee.
 - 2.0.0 (06/12/2026) : refonte complète (sapin dessiné, scènes, musique, zones, minuterie, infos).
