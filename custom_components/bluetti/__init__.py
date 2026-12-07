@@ -194,6 +194,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: BluettiConfigEntry) -> b
     entry.async_on_unload(unsub)
     hass.bus.fire(EVENT_BLUETTI_SETUP_OK)
 
+    # PATCH maison (07/12/2026 b) : le websocket BLUETTI se coupe et rien ne reinterroge le cloud
+    # -> sondage REST toutes les 60 s (fonction prevue par l'integration mais jamais planifiee)
+    if hasCloudControl:
+        from datetime import timedelta
+        from homeassistant.helpers.event import async_track_time_interval
+        entry.async_on_unload(async_track_time_interval(hass, bluetti_devices.async_poll_cloud_devices, timedelta(seconds=60)))
+        hass.async_create_task(bluetti_devices.async_poll_cloud_devices())
+
     __LOGGER__.info('bluetti init ok')
 
     return True
