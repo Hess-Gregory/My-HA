@@ -36,3 +36,4 @@ Carte : `/config/www/plan3d/camionnette-card.js` · package : `packages/camionne
 - 07/12/2026 : patch bluetti __init__.py, reactivation auto de l appareil lie (options.devices vide) au demarrage
 - v2.0.0 (07/12/2026) : refonte complete - flux d energie anime style app BLUETTI (particules, anneau SOC, appareil Elite 30), tous les reglages exposes par l integration (switch/select/number/button, groupes, etat envoi), historique avec survol + seuil, more-info HA au clic, retour haptique
 - 07/12/2026 : patch bluetti __init__.py, sondage cloud REST toutes les 60 s (websocket coupe -> appareil vu hors ligne)
+- 07/12/2026 : diagnostic cloud - /ha/v2/devices dit en ligne+lie (valeurs a 0), /ha/v1/deviceStates dit hors ligne+non lie meme apres bindDevices OK -> probleme cote cloud BLUETTI ; sondage ramene a 15 min (BLUETTI deconseille le sondage)
