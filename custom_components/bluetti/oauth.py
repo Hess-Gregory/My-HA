@@ -131,6 +131,15 @@ class OAuth2FlowHandler(config_entry_oauth2_flow.AbstractOAuth2FlowHandler, doma
                     cur_entry,
                     data=new_data
                 )
+            # PATCH maison (07/12/2026 e) : apres reconnexion, relier a nouveau les appareils au compte HA
+            try:
+                pc = ProductClient(async_get_clientsession(self.hass), self._oauth_data['token']['access_token'], self.hass)
+                sns = list(cur_entry.options.get("devices", []))
+                if sns:
+                    await pc.bind_devices({"bindSnList": sns})
+                    __LOGGER__.warning("BLUETTI: appareils relies apres reconnexion: %s", sns)
+            except Exception as e:
+                __LOGGER__.warning("BLUETTI: liaison apres reconnexion impossible: %s", e)
             await self.hass.config_entries.async_reload(cur_entry.entry_id)
             return self.async_abort(reason="success")
         
@@ -237,7 +246,16 @@ class OAuth2FlowHandler(config_entry_oauth2_flow.AbstractOAuth2FlowHandler, doma
 
         # all devices are already integrated
         if not available_devices:
-            return self.async_abort(reason="all_devices_exists")
+            # PATCH maison (07/12/2026 e) : appareils deja integres -> renouveler la connexion et les relier
+            try:
+                await product_client.bind_devices({"bindSnList": list(integrated_devices)})
+                __LOGGER__.warning("BLUETTI: appareils relies a nouveau: %s", list(integrated_devices))
+            except Exception as e:
+                __LOGGER__.warning("BLUETTI: liaison impossible: %s", e)
+            for entry in self.hass.config_entries.async_entries(DOMAIN):
+                self.hass.config_entries.async_update_entry(entry, data={**entry.data, "token": self._oauth_data["token"]})
+                await self.hass.config_entries.async_reload(entry.entry_id)
+            return self.async_abort(reason="success")
 
         # get control mode options translation
         control_mode_options = await self._get_control_mode_options()
