@@ -487,13 +487,17 @@ class BluettiDevice:
         # juste apres l'ajout -> on ne retire l'appareil qu'apres 20 reponses '0' consecutives
         if data.isBindByCurUser == '0':
             self._unbind_count = getattr(self, '_unbind_count', 0) + 1
-            if self._unbind_count >= 20 and not self._unbind_processed:
-                await self._handle_unbind()
+            # PATCH maison (07/12/2026 d) : ne jamais retirer l'appareil automatiquement (on le signale seulement)
+            if self._unbind_count in (1, 60):
+                __LOGGER__.warning("BLUETTI %s : le cloud dit que l'appareil n'est pas lie a ce compte Home Assistant (refaire l'ajout de l'appareil)", sn)
         else:
             self._unbind_count = 0
 
 
-        self.on_line = data.online
+        # PATCH maison (07/12/2026 c) : trace de l'etat recu du cloud + online tolerant (1 / true)
+        __LOGGER__.debug("BLUETTI etat cloud %s : online=%r bind=%r valeurs=%s", sn, data.online, data.isBindByCurUser,
+                           {x.get("fnCode"): x.get("fnValue") for x in (data.stateList or [])})
+        self.on_line = '1' if str(data.online).strip().lower() in ('1', 'true', 'online') else '0'
 
         new_states = data.stateList
 
