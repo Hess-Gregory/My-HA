@@ -337,7 +337,7 @@
       // fin des envois en attente quand l'état change
       for (const [id, p] of Object.entries(this._pend)) if (!S[id] || S[id].state !== p.from || Date.now() - p.t > 12000) delete this._pend[id];
       const socS = g(f.soc), live = ok(socS) && (!f.online || (g(f.online) && g(f.online).state === 'on'));
-      const soc = num(socS) != null ? num(socS) : num(S[BAT]);
+      const socR = num(socS) != null ? num(socS) : num(S[BAT]), soc = (!live && socR === 0) ? null : socR; // 0 % hors ligne = valeur vide du cloud
       const v = { grid: num(g(f.grid)), pv: num(g(f.pv)), ac: num(g(f.ac)), dc: num(g(f.dc)), soc, live, ids: { grid: f.grid, pv: f.pv, ac: f.ac, dc: f.dc } };
       v.inP = (v.grid || 0) + (v.pv || 0); v.outP = (v.ac || 0) + (v.dc || 0); v.net = v.inP - v.outP;
       v.mode = !live ? 'off' : v.net > 5 ? 'chg' : v.net < -5 ? 'dsg' : 'idle';
