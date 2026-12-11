@@ -187,5 +187,5 @@ automation:
     actions:
       - delay: { seconds: 5 }
       - action: shell_command.matteo_export_ics
-      - action: homeassistant.reload_config_entry
-        target: { entity_id: calendar.matteo }
+      - action: homeassistant.reload_config_entry   # 12/12/2026 : entry_id (cible par entite obsolete en 2027.4)
+        data: { entry_id: 01M01A1H6F764XC1HDBZZPM1R0 }

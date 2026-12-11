@@ -243,3 +243,15 @@ git commit -m "fix(chauffage): corrige le seuil de declenchement du mode absence
 **Consequence importante pour toute IA qui redige le commit :** cette description est la seule trace historique de ce qui a change pour ce fichier precis - elle doit donc etre claire, specifique et ecrite du point de vue du changement (pas juste "modification" ou "mise a jour"). Si un commit touche plusieurs fichiers pour des raisons differentes, ils recevront tous la MEME description : il vaut donc mieux faire un commit distinct par changement logique plutot qu'un gros commit fourre-tout, pour que l'historique de version de chaque fichier reste comprehensible individuellement.
 
 Avant de choisir le prefixe (`fix`/`feat`/`feat!`), l'IA doit se demander : est-ce que ce changement casse une automatisation, un dashboard ou une entite existante pour l'utilisateur (MAJOR) ? Est-ce que ca ajoute une nouvelle fonctionnalite/entite/carte (MINOR) ? Ou est-ce juste un correctif/ajustement sans nouveaute (PATCH) ? En cas de doute entre deux niveaux, choisir le plus bas (PATCH) plutot que de sur-incrementer.
+
+
+## Journal d'entretien
+
+### 12/12/2026 — gros entretien (Claude)
+Analyse complète : réparations (aucune), journal d'erreurs, mises à jour, intégrations, entités indisponibles, disque, sauvegardes.
+- **Automatisations** : `homeassistant.reload_config_entry` appelé avec une cible (entité / appareil) est obsolète et cassera en 2027.4 → remplacé par `entry_id` dans `packages/matteo/matteo_notifications.yaml` (calendrier Matteo) et `packages/tablette_sam.yaml` (Fully Kiosk tablette Sam).
+- **Base de données** : `sensor.horaires_pro_taches` exclu de l'historique (`configuration.yaml` → `recorder.exclude`) : ses attributs dépassent 16 Ko et ne pouvaient pas être stockés (avertissement à chaque changement).
+- **Ookla Speedtest** : intervalle passé de 5 min à 1 h (options de l'intégration) : Ookla bloquait avec « Too many requests ».
+- **Nettoyage** : 3 balises iBeacon fantômes (`multi_role 9EB8 / 393A / 3A10`, adresses aléatoires de téléphones) supprimées ; navigateur Browser Mod `59a39768-1e3bd7e4` (plus utilisé) désenregistré.
+- **BLUETTI** : intégration patchée (voir `packages/camionnette.md`) ; le cloud BLUETTI a coupé temporairement son API Home Assistant (ticket GitHub #227).
+- **À faire par Gregory** : Todoist renvoie 403 → renouveler le jeton (Paramètres → Appareils et services → Todoist → Reconfigurer) ; clé Bluetooth USB Realtek instable (rallonge USB / autre port conseillé) ; `fontawesome` signalé retiré du Marketplace et non utilisé dans les dashboards → peut être désinstallé.

@@ -26,8 +26,8 @@ automation:
       - delay: "00:00:45"
       - action: homeassistant.reload_config_entry
         continue_on_error: true
-        target:
-          device_id: f1aa9e7a06615d6cd968ef13a161d75c
+        data:   # 12/12/2026 : entry_id (cible par appareil obsolete en 2027.4)
+          entry_id: 01M1C5RJEH0B5XAMGSSZ2ATP22
 
   - id: tablette_sam_relance_ha_apres_fotoo
     alias: "📱 Tablette Sam : relancer Home Assistant après Fotoo"

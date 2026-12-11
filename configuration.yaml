@@ -163,6 +163,7 @@ recorder:
   auto_repack: true
   exclude:
     entities:
+      - sensor.horaires_pro_taches   # 12/12/2026 : attributs > 16 Ko, non stockables
       - sensor.time
       - sensor.date_time
       - sensor.time_date

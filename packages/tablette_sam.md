@@ -26,3 +26,5 @@ La tablette a probablement reçu un nouvel identifiant browser_mod (cache de l'a
 - 25/10/2026 : l'appel BTicino est détecté via `sensor.bticino_intercom_greg_et_sandrine_last_event_type` = `incoming_call` (l'entité event et le binary_sensor de la platine ne changent plus d'état) — sonnerie, popup browser_mod et popup du plan 3D.
 - 21/10/2026 : volumes selon le mode nuit, popup interphone sur l'Accueil, retour au volume normal après la sonnerie.
 - 13/10/2026 : bascule Accueil instantanée à l'ouverture de la porte.
+
+- 12/12/2026 : relance Fully Kiosk → `reload_config_entry` avec `entry_id` (la cible par appareil est obsolète en 2027.4).

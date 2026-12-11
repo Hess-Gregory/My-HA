@@ -86,3 +86,4 @@ C'est un bug de l'intégration custom v2.0.2 (dernière version disponible sur H
 ## Historique
 
 - **19/09/2026** — Réécriture des blocs `logger:` et `recorder:`. Contexte complet dans les deux sections dédiées ci-dessus. Le même jour : suppression du package obsolète `packages/chaudiere.yaml` (voir [`packages/chaudiere.md`](packages/chaudiere.md)), installation de l'intégration **Workday** (Belgique) dont l'absence empêchait depuis toujours 4 automations de `chauffage.yaml` de se déclencher (voir [`packages/chauffage.md`](packages/chauffage.md)), et passage de l'automation Speedtest de 15 à 30 minutes (voir `automations.md`).
+- 12/12/2026 : `recorder.exclude` + `sensor.horaires_pro_taches` (attributs > 16 Ko, refusés par la base).
