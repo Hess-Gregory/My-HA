@@ -1,4 +1,4 @@
-# [AUTO-VERSION] v1.2.0 | 01/10/2026 19:17 | trajet fait par une autre personne (Catherine, autres), hors banque ou compte
+# [AUTO-VERSION] v1.2.1 | 12/12/2026 00:36 | reload_config_entry par entry_id, recorder exclut horaires_pro_taches, journal entretien
 # =====================================================================
 # Matteo — Prochain week-end, statistiques, notifications, export agenda (.ics)
 # Doc      : /config/packages/matteo/matteo_notifications.md · vue d'ensemble : /config/matteo/README.md

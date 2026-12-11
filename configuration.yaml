@@ -1,4 +1,4 @@
-# [AUTO-VERSION] v0.3.0 | 08/10/2026 17:49 | four bloque si alarme armee sauf code, bannissement IP apres 5 echecs
+# [AUTO-VERSION] v0.3.1 | 12/12/2026 00:36 | reload_config_entry par entry_id, recorder exclut horaires_pro_taches, journal entretien
 # Loads default set of integrations. Do not remove.
 default_config:
 

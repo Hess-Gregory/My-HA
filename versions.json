@@ -155,9 +155,9 @@
     "version": "0.2.3"
   },
   "configuration.yaml": {
-    "last_change": "four bloque si alarme armee sauf code, bannissement IP apres 5 echecs",
-    "last_update": "2026-10-08T17:49:46.091409+02:00",
-    "version": "0.3.0"
+    "last_change": "reload_config_entry par entry_id, recorder exclut horaires_pro_taches, journal entretien",
+    "last_update": "2026-12-12T00:36:24.436348+01:00",
+    "version": "0.3.1"
   },
   "packages/ampli_yxc.yaml": {
     "last_change": "cave desarmement code + popup/annonces, je pars pause/annuler, ampli modes/radios YXC",
@@ -285,9 +285,9 @@
     "version": "1.0.0"
   },
   "packages/matteo/matteo_notifications.yaml": {
-    "last_change": "trajet fait par une autre personne (Catherine, autres), hors banque ou compte",
-    "last_update": "2026-10-01T19:17:08.059138+02:00",
-    "version": "1.2.0"
+    "last_change": "reload_config_entry par entry_id, recorder exclut horaires_pro_taches, journal entretien",
+    "last_update": "2026-12-12T00:36:24.436348+01:00",
+    "version": "1.2.1"
   },
   "packages/matteo/matteo_planning_actions.yaml": {
     "last_change": "notes visibles par Matteo par defaut (decocher pour cacher)",
@@ -360,9 +360,9 @@
     "version": "0.5.1"
   },
   "packages/tablette_sam.yaml": {
-    "last_change": "plus de fausses sonneries (compteur d appels ignore, incoming_call reel uniquement)",
-    "last_update": "2026-10-28T09:27:31.740871+01:00",
-    "version": "0.10.1"
+    "last_change": "reload_config_entry par entry_id, recorder exclut horaires_pro_taches, journal entretien",
+    "last_update": "2026-12-12T00:36:24.436348+01:00",
+    "version": "0.10.2"
   },
   "packages/taches_counters.yaml": {
     "last_change": "initialisation du versionning par fichier",
