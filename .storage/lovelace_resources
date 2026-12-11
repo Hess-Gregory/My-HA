@@ -111,7 +111,7 @@
       },
       {
         "id": "930f90aa2d0e406d8d0f74b154b721d2",
-        "url": "/local/community/apexcharts-card/apexcharts-card.js?v=331701152223",
+        "url": "/local/community/apexcharts-card/apexcharts-card.js?v=331701152-v2.5.1",
         "type": "module"
       },
       {
@@ -191,7 +191,7 @@
       },
       {
         "id": "9f7a8a36d8b34d6fbfbd184d5e216b01",
-        "url": "/local/community/kiosk-mode/kiosk-mode.js?v=4973191281600",
+        "url": "/local/community/kiosk-mode/kiosk-mode.js?v=497319128-v16.1.0",
         "type": "module"
       },
       {
@@ -271,7 +271,7 @@
       },
       {
         "id": "4b0a1c07fdd74ff8b771b0d26a455b76",
-        "url": "/local/plan3d/camionnette-card.js?v=2.0.0",
+        "url": "/local/plan3d/camionnette-card.js?v=2.0.4",
         "type": "module"
       }
     ]
