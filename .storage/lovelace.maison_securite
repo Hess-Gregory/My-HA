@@ -460,7 +460,7 @@
             },
             {
               "type": "entity",
-              "entity": "switch.chambre_enfant_chambre_enfants_mode_confidentialite"
+              "entity": "switch.salle_a_manger_balcon_mode_confidentialite"
             }
           ],
           "header": {

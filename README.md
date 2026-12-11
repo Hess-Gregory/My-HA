@@ -287,3 +287,9 @@ HACS a été retiré (remplacé par le Marketplace intégré à Home Assistant).
 | `sonoff` | Sonoff | 3.13.3 |
 | `spotifyplus` | SpotifyPlus | v1.0.226 |
 | `ui_lovelace_minimalist` | UI Lovelace Minimalist | v1.5.10 |
+
+### 12/12/2026 — caméras Reolink : Papillon renommée
+- La caméra **Papillon** (Reolink E1 Pro, voie de l'enregistreur NVR) avait des entités nommées `chambre_enfants_…`, ce qui la confondait avec la vraie caméra de la chambre des enfants (**E1 Zoom**, `camera.chambre_enfant`). Ses 59 entités ont été renommées `…papillon_…` (ex. `binary_sensor.papillon_mouvement`, `switch.papillon_mode_confidentialite`).
+- **Plan 3D** (`www/plan3d/maison-card.js`) : le mouvement « Chambre enfants » lit maintenant `binary_sensor.balcon_mouvement`, le capteur de la vraie caméra E1 Zoom (l'ancien pointait vers la Papillon).
+- **Dashboards Sécurité** (`1-securite`, `maison-securite`, vue Vidéo-surveillance) : badge « mode confidentialité » → `switch.salle_a_manger_balcon_mode_confidentialite` (E1 Zoom de la chambre).
+- À noter : les identifiants Reolink ne correspondent plus aux noms des caméras depuis des changements de voies sur le NVR (« Chambre enfants » → `balcon_…`, « Balcon » → `rlc_843a_…`, « Couloir » → `e1_outdoor_…`). Une harmonisation complète reste à faire.

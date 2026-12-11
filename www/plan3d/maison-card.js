@@ -8,7 +8,7 @@ const ROOMS = [
     d: [['binary_sensor.hall_dentree_porte_entree_porte', "Porte d'entrée"]], lock: 'lock.hall_dentree_bticino_intercom_greg_et_sandrine_serrure',
     mo: ['binary_sensor.hall_dentree_mouvement_couloir_mouvement'], cam: ['camera.hall_dentree_bticino_intercom_greg_et_sandrine_platine_de_rue', 'camera.couloir'] },
   { id: 'enfants', n: 'Chambre enfants', ic: '🧸', view: 'chambre-enfants', clim: ['climate.chambre_enfants', 'chambre_enfants_sonoff_a480146b58'],
-    l: [['switch.plafonnier_chambre_enfants', 'Plafonnier'], ['light.chambre_matteo', 'Lampe']], mo: ['binary_sensor.chambre_enfants_mouvement'], cam: ['camera.chambre_enfant'] },
+    l: [['switch.plafonnier_chambre_enfants', 'Plafonnier'], ['light.chambre_matteo', 'Lampe']], mo: ['binary_sensor.balcon_mouvement'], cam: ['camera.chambre_enfant'] /* 12/12/2026 : mouvement de la vraie camera E1 Zoom (l'ancien capteur etait celui de la Papillon) */ },
   { id: 'parents', n: 'Chambre parents', ic: '🛏️', view: 'chambre-parents', clim: ['climate.chambre_adulte', 'chambre_adulte_sonoff_a480146b5b'], l: [] },
   { id: 'sdb', n: 'Salle de bain', ic: '🛁', view: 'salle-de-bain', clim: ['climate.salle_de_bain', 'salle_de_bain_sonoff_a480146b5d'],
     l: [['light.salle_de_bain_salle_de_bain', 'Plafond'], ['light.salle_de_bain_sdb_evier', 'Évier'], ['light.salle_de_bain_sdb_douche', 'Douche'], ['light.salle_de_bain_sdb_langer', 'Langer']] },
