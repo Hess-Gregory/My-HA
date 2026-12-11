@@ -40,9 +40,9 @@
     "version": "0.3.2"
   },
   ".storage/lovelace.1_securite": {
-    "last_change": "la redirection Matteo ne se declenche plus en mode edition",
-    "last_update": "2026-10-03T14:08:27.900104+02:00",
-    "version": "0.4.2"
+    "last_change": "Papillon renommee, plan 3D et dashboards securite pointent la vraie camera chambre enfants",
+    "last_update": "2026-12-12T00:59:38.780382+01:00",
+    "version": "0.4.3"
   },
   ".storage/lovelace.1_streaming": {
     "last_change": "la redirection Matteo ne se declenche plus en mode edition",
@@ -115,9 +115,9 @@
     "version": "0.7.2"
   },
   ".storage/lovelace.maison_securite": {
-    "last_change": "annonces vocales cave (tts), radios net+DAB avec logos",
-    "last_update": "2026-10-12T01:53:57.774685+02:00",
-    "version": "0.6.1"
+    "last_change": "Papillon renommee, plan 3D et dashboards securite pointent la vraie camera chambre enfants",
+    "last_update": "2026-12-12T00:59:38.780382+01:00",
+    "version": "0.6.2"
   },
   ".storage/lovelace.maison_streaming": {
     "last_change": "refonte integrale (design Accueil)",
@@ -480,9 +480,9 @@
     "version": "0.1.0"
   },
   "www/plan3d/maison-card.js": {
-    "last_change": "Ma Maison v2 mise en page",
-    "last_update": "2026-10-11T09:18:33.440193+02:00",
-    "version": "0.0.2"
+    "last_change": "Papillon renommee, plan 3D et dashboards securite pointent la vraie camera chambre enfants",
+    "last_update": "2026-12-12T00:59:38.780382+01:00",
+    "version": "0.0.3"
   },
   "www/plan3d/noel-card.js": {
     "last_change": "dashboard Camionette S30 v1.0.0 + intégration BLUETTI; fix(noel): cloud Govee v2.1.0",
