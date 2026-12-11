@@ -7,12 +7,18 @@
                 "data": {
                     "email": "E-mailadres",
                     "password": "Wachtwoord",
-                    "app_label": "App-label (naam co-branded app)"
+                    "app_label": "App-label (naam co-branded app)",
+                    "account_role": "Accountrol",
+                    "primary_entry_id": "Primair Aegis-account",
+                    "account_label": "Label voor commando-account"
                 },
                 "data_description": {
                     "email": "Het e-mailadres waarmee je inlogt in de Ajax-app.",
                     "password": "Het wachtwoord van je Ajax-account. Home Assistant bewaart alleen een hash.",
-                    "app_label": "De app waar je account bij hoort: Ajax of een co-branded app. Zie de README als je het niet zeker weet."
+                    "app_label": "De app waar je account bij hoort: Ajax of een co-branded app. Zie de README als je het niet zeker weet.",
+                    "account_role": "Behoud het normale primaire account of voeg een account alleen voor opdrachten toe dat de status deelt met een gekozen primair account.",
+                    "primary_entry_id": "Selecteer het bestaande primaire Aegis-account waarvan dit account gedeelde ruimtes mag bedienen.",
+                    "account_label": "Een korte label die op het extra alarmpaneel wordt getoond."
                 }
             },
             "2fa": {
@@ -37,7 +43,7 @@
             },
             "reconfigure": {
                 "title": "Aegis for Ajax herconfigureren",
-                "description": "Werk uw accountgegevens bij.",
+                "description": "Werk uw accountgegevens bij. Daarna kunt u wijzigen welke ruimtes deze vermelding bevat.",
                 "data": {
                     "email": "E-mail",
                     "password": "Wachtwoord",
@@ -84,15 +90,19 @@
             "invalid_auth": "Ongeldig e-mailadres of wachtwoord.",
             "invalid_totp": "Ongeldige TOTP-code. Probeer het opnieuw.",
             "cannot_connect": "Kan geen verbinding maken met de Ajax-servers.",
-            "client_rejected": "Ajax weigert deze versie van Aegis for Ajax. Werk de integratie bij in HACS, herstart Home Assistant en probeer het opnieuw.",
-            "unknown": "Er is een onverwachte fout opgetreden."
+            "client_rejected": "Ajax weigert deze versie van Aegis for Ajax. Werk de integratie bij, herstart Home Assistant en probeer het opnieuw.",
+            "unknown": "Er is een onverwachte fout opgetreden.",
+            "primary_account_required": "Selecteer een bestaand primair Aegis-account.",
+            "account_label_required": "Voer een label voor dit commando-account in.",
+            "spaces_must_match_primary": "Selecteer alleen ruimtes van het primaire account.",
+            "spaces_used_by_commands_account": "Een commando-account gebruikt een ruimte die u hebt verwijderd. Verwijder die ruimte eerst uit dat commando-account. Is het de enige ruimte van dat account, verwijder dan het account."
         },
         "abort": {
             "already_configured": "Dit account is al geconfigureerd.",
             "account_locked": "Account is vergrendeld. Probeer het later opnieuw.",
             "reauth_successful": "Herverificatie geslaagd.",
             "already_in_progress": "Configuratie is al bezig. Voltooi of annuleer het bestaande proces.",
-            "reconfigure_successful": "Inloggegevens succesvol bijgewerkt.",
+            "reconfigure_successful": "Wijzigingen opgeslagen.",
             "cannot_connect": "Kan geen verbinding maken met de Ajax-servers."
         }
     },
@@ -108,6 +118,7 @@
                     "cloud_video": "Live weergave via de cloud voor videocamera's (experimenteel)",
                     "use_pin_code": "PIN-code vereisen voor in-/uitschakelen",
                     "pin_code": "PIN-code",
+                    "arm_requires_pin": "PIN-code ook vereisen voor inschakelen",
                     "fcm_project_id": "FCM-project-ID (voor pushmeldingen)",
                     "fcm_app_id": "FCM-app-ID",
                     "fcm_api_key": "FCM-API-sleutel",
@@ -124,6 +135,7 @@
                 "data_description": {
                     "bypass_switches": "Met overbrugschakelaars kun je een apparaat deactiveren vóór het inschakelen. 'Auto' maakt ze alleen aan als je Ajax-account toestemming heeft om apparaten te deactiveren.",
                     "expose_arm_home": "Voegt een modus Thuis inschakelen toe aan het alarmpaneel. Dit is gelijk aan de Nachtmodus en is voornamelijk nodig voor Amazon Alexa of Nabu Casa Cloud. Schakel uit om de dubbele knop te verbergen als je deze niet gebruikt.",
+                    "arm_requires_pin": "Uit: inschakelen met één tik, de PIN-code wordt alleen gevraagd bij uitschakelen. Geldt alleen als de PIN-code-optie aan staat.",
                     "delay_panel_states": "Indien ingeschakeld toont het alarmpaneel \"arming\" terwijl de hub de \"Vertraging bij vertrek\" van een detector uitvoert en \"pending\" terwijl een \"Vertraging bij binnenkomst\" loopt — beide op basis van de signalen van de hub zelf, niet van een eigen timer. Detectoren zonder vertraging (direct alarm) zijn tijdens \"arming\" al actief. Automatiseringen die op \"armed_away\" wachten, worden geactiveerd zodra de uitloopvertraging is voltooid. De ruwe status van de hub blijft in het attribuut \"hub_state\".",
                     "cloud_video": "Voegt voor elke Ajax-videocamera een camera met live weergave toe, gestreamd via de Ajax-cloud zoals de app dat buitenshuis doet, zodat het ook werkt wanneer Home Assistant niet op het netwerk van de camera zit. Experimenteel: werkt mogelijk nog niet met elke camera. Elke weergave opent één videosessie; er draait niets zolang niemand kijkt.",
                     "disable_push_warning": "Schakel dit in als je bewust zonder push werkt. Verbergt de terugkerende herinnering \"FCM niet geconfigureerd\" en de reparatiekaart. Realtime gebeurtenissen (deurbel, in-/uitschakelen, alarm, beweging) bereiken Home Assistant pas als je FCM configureert.",
@@ -153,6 +165,10 @@
                 "entity_id": {
                     "name": "Entiteit",
                     "description": "Alarmpaneel om geforceerd in te schakelen. Indien weggelaten, worden alle panelen ingeschakeld."
+                },
+                "code": {
+                    "name": "Pincode alarm",
+                    "description": "Pincode uit de Aegis-opties, indien ingeschakeld. Optioneel tijdens de overgang: een ontbrekende of ongeldige code geeft alleen een reparatiewaarschuwing."
                 }
             }
         },
@@ -163,6 +179,10 @@
                 "entity_id": {
                     "name": "Entiteit",
                     "description": "Alarmpaneel om geforceerd in te schakelen. Indien weggelaten, worden alle panelen ingeschakeld."
+                },
+                "code": {
+                    "name": "Pincode alarm",
+                    "description": "Pincode uit de Aegis-opties, indien ingeschakeld. Optioneel tijdens de overgang: een ontbrekende of ongeldige code geeft alleen een reparatiewaarschuwing."
                 }
             }
         },
@@ -170,6 +190,10 @@
             "name": "Nachtmodus uitschakelen",
             "description": "Verlaat de nachtmodus terwijl onafhankelijk ingeschakelde (afwezig) groepen ingeschakeld blijven. Anders dan een volledige uitschakeling worden alleen de nachtmodusgroepen uitgeschakeld — de native Ajax-bewerking \"nachtmodus uitschakelen\".",
             "fields": {
+                "code": {
+                    "name": "Pincode alarm",
+                    "description": "Pincode uit de Aegis-opties. Verplicht als de pincode aan staat: een ontbrekende of foute code wordt geweigerd, net als bij gewoon uitschakelen."
+                },
                 "entity_id": {
                     "name": "Entiteit",
                     "description": "Alarmpaneel-entiteit voor de ruimte die uit de nachtmodus moet worden gehaald. Indien weggelaten, geldt voor alle panelen."
@@ -267,6 +291,16 @@
                     "description": "Vereist wanneer meer dan één Aegis-account is geconfigureerd."
                 }
             }
+        },
+        "deactivate_device": {
+            "name": "Apparaat deactiveren",
+            "description": "Haalt een apparaat uit het alarm, net als de schakelaar Overbruggen, met een keuze voor hoe lang: tot iemand het weer activeert of alleen tot de volgende uitschakeling.",
+            "fields": {
+                "mode": {
+                    "name": "Modus",
+                    "description": "\"Eenmalig\" duurt tot de volgende uitschakeling, daarna doet het apparaat vanzelf weer mee. \"Permanent\" is wat de schakelaar doet als je hem aanzet."
+                }
+            }
         }
     },
     "issues": {
@@ -288,7 +322,7 @@
         },
         "client_rejected": {
             "title": "Ajax weigert deze versie van Aegis for Ajax",
-            "description": "De Ajax-servers accepteren geen verzoeken meer van deze versie van de integratie, dus kan die niet inloggen, statussen bijwerken of commando's versturen. Je account en inloggegevens zijn in orde. Werk Aegis for Ajax in HACS bij naar de nieuwste versie en herstart Home Assistant. Deze reparatie verdwijnt vanzelf zodra Ajax de integratie weer accepteert."
+            "description": "De Ajax-servers accepteren geen verzoeken meer van deze versie van de integratie, dus kan die niet inloggen, statussen bijwerken of commando's versturen. Je account en inloggegevens zijn in orde. Werk Aegis for Ajax bij naar de nieuwste versie en herstart Home Assistant. Deze reparatie verdwijnt vanzelf zodra Ajax de integratie weer accepteert."
         },
         "fcm_credentials_invalid": {
             "title": "Pushmeldingen uitgeschakeld - FCM-inloggegevens afgewezen",
@@ -357,6 +391,14 @@
         "pin_code_update": {
             "title": "Stel de alarmpincode opnieuw in",
             "description": "De alarmpincode van dit account is in een ouder formaat opgeslagen. Open de opties van de integratie en voer de pincode opnieuw in om hem bij te werken. Tot die tijd blijft hij werken."
+        },
+        "service_target_required": {
+            "title": "Voeg een doel toe aan {service}",
+            "description": "{service} is aangeroepen zonder entity_id en wordt nog steeds voor alle ingestelde ruimtes uitgevoerd. Versie 2.0.0 vereist een expliciete entity_id van het alarmpaneel. Werk alle automatiseringen of scripts bij die deze dienst gebruiken en sluit daarna deze melding."
+        },
+        "service_pin_required": {
+            "title": "Geef de ingestelde pincode op voor {service}",
+            "description": "{service} is aangeroepen zonder geldige pincode voor accountvermelding {entry_title}. De aanroep wordt tijdens deze overgang nog uitgevoerd. Versie 2.0.0 vereist de pincode als deze is ingeschakeld in de Aegis-opties. Geef deze als tekst tussen aanhalingstekens op in code voor alle betreffende automatiseringen of scripts en sluit daarna deze melding."
         }
     },
     "entity": {
@@ -382,6 +424,7 @@
                         "state": {
                             "alarm": "Alarm",
                             "arm": "Ingeschakeld",
+                            "arm_failed": "Inschakelen mislukt",
                             "arm_night": "Nachtmodus ingeschakeld",
                             "battery_low": "Batterij laag",
                             "co_alarm": "CO-alarm",
@@ -396,7 +439,9 @@
                             "malfunction": "Storing",
                             "motion": "Beweging",
                             "panic": "Paniek",
-                            "tamper": "Sabotage"
+                            "tamper": "Sabotage",
+                            "tilt": "Kanteling",
+                            "vibration": "Vibratie"
                         }
                     }
                 }
@@ -420,6 +465,16 @@
                         }
                     }
                 }
+            },
+            "keypad_access": {
+                "name": "Toegang",
+                "state_attributes": {
+                    "event_type": {
+                        "state": {
+                            "access": "Pas of code"
+                        }
+                    }
+                }
             }
         },
         "binary_sensor": {
@@ -430,10 +485,10 @@
                 "name": "Mobiel netwerk verbonden"
             },
             "lid": {
-                "name": "Deksel geopend"
+                "name": "Deksel sabotage"
             },
             "ext_contact": {
-                "name": "Extern contact verbroken"
+                "name": "Storing extern contact"
             },
             "ext_alert": {
                 "name": "Alarm extern contact"
@@ -500,6 +555,9 @@
             },
             "siren_on_any_tamper": {
                 "name": "Sirene bij sabotage"
+            },
+            "restore_required": {
+                "name": "Herstel vereist"
             }
         },
         "sensor": {
@@ -580,8 +638,14 @@
             "night_mode_arm": {
                 "name": "Inschakelen in nachtmodus"
             },
+            "always_active": {
+                "name": "Altijd actief"
+            },
             "chime": {
                 "name": "Deurbel"
+            },
+            "light_switch_buttons_locked": {
+                "name": "Knoppen vergrendelen"
             }
         },
         "number": {
@@ -614,6 +678,19 @@
             }
         },
         "alarm_control_panel": {
+            "space": {
+                "state_attributes": {
+                    "hub_state": {
+                        "name": "Status volgens de hub"
+                    },
+                    "exit_delay_seconds": {
+                        "name": "Uitloopvertraging"
+                    },
+                    "delay_ends_at": {
+                        "name": "Einde van de lopende vertraging"
+                    }
+                }
+            },
             "group": {
                 "name": "Groep {group_id}"
             }
@@ -710,14 +787,21 @@
         "invalid_alarm_code": {
             "message": "Ongeldige alarmcode"
         },
+        "alarm_code_locked": {
+            "message": "Te veel onjuiste alarmcodes. Wacht {minutes} min en probeer het opnieuw."
+        },
         "not_loaded": {
             "message": "Er is geen Aegis for Ajax-account geladen. Controleer de integratie op de pagina Apparaten en diensten."
+        },
+        "deactivate_needs_bypass_switch": {
+            "message": "{entity_id} is geen schakelaar Overbruggen. Kies de schakelaar Overbruggen van het apparaat."
         }
     },
     "device_automation": {
         "trigger_type": {
             "alarm": "Alarm",
             "arm": "Ingeschakeld",
+            "arm_failed": "Inschakelen mislukt",
             "arm_night": "Nachtmodus ingeschakeld",
             "battery_low": "Batterij laag",
             "co_alarm": "CO-alarm",
@@ -732,7 +816,9 @@
             "malfunction": "Storing",
             "motion": "Beweging",
             "panic": "Paniek",
-            "tamper": "Sabotage"
+            "tamper": "Sabotage",
+            "tilt": "Kanteling",
+            "vibration": "Vibratie"
         }
     },
     "selector": {
@@ -747,6 +833,7 @@
             "options": {
                 "alarm": "Alarm",
                 "arm": "Ingeschakeld",
+                "arm_failed": "Inschakelen mislukt",
                 "arm_night": "Nachtmodus ingeschakeld",
                 "battery_low": "Batterij laag",
                 "co_alarm": "CO-alarm",
@@ -761,7 +848,15 @@
                 "malfunction": "Storing",
                 "motion": "Beweging",
                 "panic": "Paniek",
-                "tamper": "Sabotage"
+                "tamper": "Sabotage",
+                "tilt": "Kanteling",
+                "vibration": "Vibratie"
+            }
+        },
+        "deactivate_mode": {
+            "options": {
+                "permanently": "Permanent",
+                "once": "Eenmalig, tot de volgende uitschakeling"
             }
         }
     },

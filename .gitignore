@@ -33,3 +33,6 @@ backups_claude/
 .cache/
 .ha_run.lock
 bticino_intercom/events/
+
+# fichier de travail temporaire (terminal)
+www/plan3d/_r.txt

@@ -9,6 +9,31 @@ from urllib.parse import urlparse, urlunparse
 from grocy.data_models.meal_items import MealPlanItem
 
 
+def _picture_url(picture_group: str, picture_file_name: str | None) -> str | None:
+    """
+    Return the proxy URL of a picture in the given group, or None.
+
+    Grocy expects the file name as base64 of its UTF-8 bytes (#74). When the
+    base64 form contains "/", neither Home Assistant nor Grocy can route it.
+    """
+    if not picture_file_name:
+        return None
+    encoded = base64.b64encode(picture_file_name.encode("utf-8")).decode("ascii")
+    if "/" in encoded:
+        return None
+    return f"/api/grocy/{picture_group}/{encoded}"
+
+
+def recipe_picture_url(picture_file_name: str | None) -> str | None:
+    """Return the proxy URL of a recipe picture, or None."""
+    return _picture_url("recipepictures", picture_file_name)
+
+
+def product_picture_url(picture_file_name: str | None) -> str | None:
+    """Return the proxy URL of a product picture, or None."""
+    return _picture_url("productpictures", picture_file_name)
+
+
 def extract_base_url_and_path(url: str) -> tuple[str, str]:
     """Extract the base url and path from a given URL."""
     parsed_url = urlparse(url)
@@ -68,11 +93,7 @@ class RecipeWrapper:
     @property
     def picture_url(self) -> str | None:
         """Proxy URL to the picture."""
-        picture_file_name = self._recipe.get("picture_file_name")
-        if picture_file_name:
-            b64name = base64.b64encode(picture_file_name.encode("ascii"))
-            return f"/api/grocy/recipepictures/{str(b64name, 'utf-8')}"
-        return None
+        return recipe_picture_url(self._recipe.get("picture_file_name"))
 
     @property
     def url(self) -> str | None:
@@ -106,12 +127,12 @@ class MealPlanItemWrapper:
 
     @property
     def picture_url(self) -> str | None:
-        """Proxy URL to the picture."""
+        """Proxy URL to the picture of the recipe, or of the product."""
         recipe = self.meal_plan.recipe
-        if recipe and recipe.picture_file_name:
-            b64name = base64.b64encode(recipe.picture_file_name.encode("ascii"))
-            return f"/api/grocy/recipepictures/{str(b64name, 'utf-8')}"
-        return None
+        if recipe is not None:
+            return recipe_picture_url(recipe.picture_file_name)
+        product = self.meal_plan.product
+        return product_picture_url(product.picture_file_name if product else None)
 
     def as_dict(self) -> dict[str, Any]:
         """Return serialized attributes including the proxy picture URL."""
@@ -133,3 +154,12 @@ def model_to_dict(model: Any) -> dict[str, Any]:
             if not key.startswith("_")
         }
     return {}
+
+
+def product_to_dict(product: Any) -> dict[str, Any]:
+    """Convert a Grocy product into a dictionary including its picture URL."""
+    props = model_to_dict(product)
+    props["picture_url"] = product_picture_url(
+        getattr(product, "picture_file_name", None)
+    )
+    return props

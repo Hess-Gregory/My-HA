@@ -6,6 +6,16 @@ force_arm:
       domain: alarm_control_panel
       integration: aegis_ajax
   fields:
+    code:
+      name: Alarm PIN
+      description: >-
+        The PIN configured in Aegis options, when enabled. Optional during the
+        transition; a missing or invalid code raises a Repair warning and the
+        call still runs. A future release will enforce it.
+      required: false
+      selector:
+        text:
+          type: password
     entity_id:
       name: Entity
       description: Alarm panel entity to force arm. If omitted, arms all panels.
@@ -23,6 +33,16 @@ force_arm_night:
       domain: alarm_control_panel
       integration: aegis_ajax
   fields:
+    code:
+      name: Alarm PIN
+      description: >-
+        The PIN configured in Aegis options, when enabled. Optional during the
+        transition; a missing or invalid code raises a Repair warning and the
+        call still runs. A future release will enforce it.
+      required: false
+      selector:
+        text:
+          type: password
     entity_id:
       name: Entity
       description: Alarm panel entity to force arm night. If omitted, arms all panels.
@@ -43,6 +63,15 @@ disarm_night_mode:
       domain: alarm_control_panel
       integration: aegis_ajax
   fields:
+    code:
+      name: Alarm PIN
+      description: >-
+        The PIN configured in Aegis options. Required when Use PIN code is on:
+        a missing or wrong code is refused, as with a normal disarm.
+      required: false
+      selector:
+        text:
+          type: password
     entity_id:
       name: Entity
       description: Alarm panel entity for the space to disarm from night mode. If omitted, applies to all panels.
@@ -245,3 +274,27 @@ terminate_other_client_sessions:
       required: false
       selector:
         text:
+
+deactivate_device:
+  name: Deactivate device
+  description: >-
+    Take a device out of the alarm, like its Bypass switch, with a choice
+    of how long: until someone reactivates it, or only until the next disarm.
+  target:
+    entity:
+      domain: switch
+      integration: aegis_ajax
+  fields:
+    mode:
+      name: Mode
+      description: >-
+        "Once" lasts until the next disarm and then the device comes back by
+        itself. "Permanently" is what the switch does when turned on.
+      required: false
+      default: permanently
+      selector:
+        select:
+          translation_key: deactivate_mode
+          options:
+            - permanently
+            - once

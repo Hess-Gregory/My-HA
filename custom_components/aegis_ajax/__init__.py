@@ -6,11 +6,19 @@ import asyncio
 import logging
 from typing import TYPE_CHECKING, Any, cast
 
+import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import ServiceResponse, SupportsResponse, callback
+from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers.service import (
+    async_register_admin_service,
+    async_register_platform_entity_service,
+)
+
+from custom_components.aegis_ajax.card import async_register_card
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -28,7 +36,7 @@ def _log_proto_descriptor_collision(exc: TypeError) -> None:
        in `custom_components/` (any folder whose name starts with
        `aegis_ajax` other than the active install). Most common cause.
     2. Another custom integration in `custom_components/` (typically a
-       different Ajax-related HACS integration) that compiles the same
+       different Ajax-related custom integration) that compiles the same
        upstream `systems/ajax/...` proto files into its own
        `_pb2.py` modules. Python protobuf keeps a single global descriptor
        pool, so both integrations cannot coexist in the same HA process
@@ -46,7 +54,7 @@ def _log_proto_descriptor_collision(exc: TypeError) -> None:
         "  (a) A stale or backup copy of this integration alongside the "
         "live one — any folder under custom_components/ whose name starts "
         "with 'aegis_ajax' other than the active install will trip this. "
-        "Fix: move or rename the extra folder (a clean HACS uninstall + "
+        "Fix: move or rename the extra folder (a clean uninstall + "
         "reinstall also clears it) and restart Home Assistant.\n"
         "  (b) A different Ajax-related custom integration in "
         "custom_components/ that bundles overlapping 'systems/ajax/...' "
@@ -68,12 +76,18 @@ except TypeError as exc:
 from custom_components.aegis_ajax.api.hts.client import HtsConnectionError  # noqa: E402
 from custom_components.aegis_ajax.api.session import log_fingerprint  # noqa: E402
 from custom_components.aegis_ajax.const import (  # noqa: E402
+    ACCOUNT_ROLE_COMMANDS_ONLY,
     APPLICATION_LABEL,
+    CONF_ACCOUNT_LABEL,
+    CONF_ACCOUNT_ROLE,
     CONF_AUTO_CREATE_LABELS,
     CONF_DELAY_PANEL_STATES,
     CONF_DISABLE_PUSH_WARNING,
     CONF_PERSISTENT_NOTIFICATION_EVENTS,
     CONF_PERSISTENT_NOTIFICATIONS,
+    CONF_PRIMARY_ENTRY_ID,
+    DEACTIVATE_MODE_ONCE,
+    DEACTIVATE_MODE_PERMANENTLY,
     DEFAULT_AUTO_CREATE_LABELS,
     DEFAULT_DELAY_PANEL_STATES,
     DEFAULT_DISABLE_PUSH_WARNING,
@@ -88,11 +102,17 @@ from custom_components.aegis_ajax.entity import build_device_info, is_hub_device
 from custom_components.aegis_ajax.repairs import (  # noqa: E402
     async_check_grpcio_version,
     async_check_pin_code_format,
+    async_clear_service_pin_transitions,
+    async_register_service_pin_transition,
+    async_register_service_target_transition,
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from homeassistant.core import HomeAssistant, ServiceCall
     from homeassistant.helpers.device_registry import DeviceEntry
+    from homeassistant.helpers.entity import Entity
     from homeassistant.helpers.typing import ConfigType
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
@@ -100,6 +120,8 @@ CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 _PHOTO_CLEANUP_LOCK = asyncio.Lock()
 
 _FCM_KEYS = {"fcm_project_id", "fcm_app_id", "fcm_api_key", "fcm_sender_id"}
+
+PLATFORMS_COMMANDS_ONLY = [Platform.ALARM_CONTROL_PANEL]
 
 PLATFORMS = [
     Platform.ALARM_CONTROL_PANEL,
@@ -119,6 +141,22 @@ PLATFORMS = [
 
 type AjaxCobrandedConfigEntry = ConfigEntry[AjaxCobrandedCoordinator]
 
+
+async def _async_deactivate_device(entity: Entity, call: ServiceCall) -> None:
+    """Deactivate the device behind a bypass switch, once or permanently (#694)."""
+    from homeassistant.exceptions import ServiceValidationError  # noqa: PLC0415
+
+    from custom_components.aegis_ajax.switch import AjaxBypassSwitch  # noqa: PLC0415
+
+    if not isinstance(entity, AjaxBypassSwitch):
+        raise ServiceValidationError(
+            translation_domain=DOMAIN,
+            translation_key="deactivate_needs_bypass_switch",
+            translation_placeholders={"entity_id": entity.entity_id},
+        )
+    await entity.async_deactivate(call.data["mode"])
+
+
 # Domain-level custom services, registered once in async_setup (#603).
 _CUSTOM_SERVICE_NAMES = (
     "force_arm",
@@ -132,14 +170,89 @@ _CUSTOM_SERVICE_NAMES = (
     "terminate_other_client_sessions",
 )
 
+# They show and end the sessions of the Ajax account itself, the owner's phone
+# included, so only Home Assistant administrators may call them.
+_ADMIN_SERVICE_NAMES = frozenset(
+    {"list_client_sessions", "terminate_client_session", "terminate_other_client_sessions"}
+)
+
+
+# Read-only services and account session management have separate semantics.
+_SERVICES_REQUIRING_TARGET = frozenset(
+    {
+        "force_arm",
+        "force_arm_night",
+        "disarm_night_mode",
+        "press_panic_button",
+        "set_photo_on_demand_mode",
+    }
+)
+
+
+async def _async_warn_service_transition(
+    hass: HomeAssistant,
+    call: ServiceCall,
+    entries: list[AjaxCobrandedConfigEntry],
+    targets: list[tuple[AjaxCobrandedCoordinator, str]],
+) -> None:
+    """Report calls that would fail future requirements; keep today's behavior."""
+    if call.service not in _SERVICES_REQUIRING_TARGET or not targets:
+        return
+    if not call.data.get("entity_id"):
+        async_register_service_target_transition(hass, service=call.service)
+    if call.service not in {"force_arm", "force_arm_night"}:
+        return
+
+    from custom_components.aegis_ajax.service_security import (  # noqa: PLC0415
+        arm_requires_pin,
+        pin_is_correct,
+    )
+
+    for entry in entries:
+        if not arm_requires_pin(entry.options):
+            continue
+        if not any(coordinator is entry.runtime_data for coordinator, _ in targets):
+            continue
+        raw_code: object = call.data.get("code")
+        try:
+            # Match Home Assistant's alarm-control-panel service schema: an
+            # unquoted numeric YAML value such as `code: 1234` is accepted as
+            # the PIN string "1234".
+            code: object = cv.string(raw_code)
+        except vol.Invalid:
+            code = raw_code
+        # The call runs either way here, so a wrong code must not count
+        # towards the lockout that refuses real disarms.
+        if (
+            isinstance(code, str)
+            and code
+            and await hass.async_add_executor_job(pin_is_correct, entry.options, code)
+        ):
+            continue
+        async_register_service_pin_transition(
+            hass,
+            service=call.service,
+            entry_id=entry.entry_id,
+            entry_title=entry.title,
+        )
+
 
 def _loaded_entries(hass: HomeAssistant) -> list[AjaxCobrandedConfigEntry]:
-    """Loaded entries; services fail with a clear error when there are none."""
+    """Loaded primary entries used by domain-level custom services.
+
+    A commands-only account owns only native alarm-panel commands. Keeping it
+    out of this list prevents legacy/custom services from routing read or
+    destructive actions through the secondary credentials.
+    """
     from homeassistant.exceptions import ServiceValidationError  # noqa: PLC0415
 
-    entries = cast(
-        "list[AjaxCobrandedConfigEntry]", hass.config_entries.async_loaded_entries(DOMAIN)
-    )
+    entries = [
+        entry
+        for entry in cast(
+            "list[AjaxCobrandedConfigEntry]", hass.config_entries.async_loaded_entries(DOMAIN)
+        )
+        if getattr(entry.runtime_data, "commands_only", False) is not True
+    ]
     if not entries:
         raise ServiceValidationError(translation_domain=DOMAIN, translation_key="not_loaded")
     return entries
@@ -166,6 +279,7 @@ async def _resolve_target_space_ids(
             coordinator: AjaxCobrandedCoordinator = entry.runtime_data
             for space_id in coordinator._space_ids:
                 results.append((coordinator, space_id))
+        await _async_warn_service_transition(hass, call, entries, results)
         return results
 
     # Authorize every explicit target before any service action is performed.
@@ -199,7 +313,28 @@ async def _resolve_target_space_ids(
             if space_id in coordinator._space_ids:
                 results.append((coordinator, space_id))
                 break
+    await _async_warn_service_transition(hass, call, entries, results)
     return results
+
+
+def _require_panel_targets(targets: list[Any], service: str) -> None:
+    """A target that is not an Aegis alarm panel is an error, not a silent no-op."""
+    from homeassistant.exceptions import ServiceValidationError  # noqa: PLC0415
+
+    if not targets:
+        raise ServiceValidationError(
+            translation_domain=DOMAIN,
+            translation_key="no_panel_for_target",
+            translation_placeholders={"service": service},
+        )
+
+
+def _confirmed(call: ServiceCall) -> bool:
+    """True only for a real yes: `confirm: "false"` is a non-empty string, not a yes."""
+    try:
+        return bool(cv.boolean(call.data.get("confirm")))
+    except vol.Invalid:
+        return False
 
 
 def _resolve_session_coordinator(
@@ -248,7 +383,7 @@ async def _async_handle_terminate_client_session(hass: HomeAssistant, call: Serv
         ServiceValidationError,
     )
 
-    if not call.data.get("confirm"):
+    if not _confirmed(call):
         raise ServiceValidationError(
             translation_domain=DOMAIN,
             translation_key="confirm_required",
@@ -278,7 +413,7 @@ async def _async_handle_terminate_other_client_sessions(
         ServiceValidationError,
     )
 
-    if not call.data.get("confirm"):
+    if not _confirmed(call):
         raise ServiceValidationError(
             translation_domain=DOMAIN,
             translation_key="confirm_required",
@@ -300,6 +435,9 @@ async def _async_handle_terminate_other_client_sessions(
 async def _async_handle_force_arm(hass: HomeAssistant, call: ServiceCall) -> None:
     """Handle force_arm service call (arm ignoring open sensors)."""
     targets = await _resolve_target_space_ids(hass, call)
+    if call.data.get("entity_id"):
+        # With no target these still act on every space (until 2.0.0, #568).
+        _require_panel_targets(targets, "force_arm")
     refreshed: set[int] = set()
     for coordinator, space_id in targets:
         await coordinator.security_api.arm(space_id, ignore_alarms=True)
@@ -312,6 +450,9 @@ async def _async_handle_force_arm(hass: HomeAssistant, call: ServiceCall) -> Non
 async def _async_handle_force_arm_night(hass: HomeAssistant, call: ServiceCall) -> None:
     """Handle force_arm_night service call (night mode ignoring open sensors)."""
     targets = await _resolve_target_space_ids(hass, call)
+    if call.data.get("entity_id"):
+        # With no target these still act on every space (until 2.0.0, #568).
+        _require_panel_targets(targets, "force_arm_night")
     refreshed: set[int] = set()
     for coordinator, space_id in targets:
         await coordinator.security_api.arm_night_mode(space_id, ignore_alarms=True)
@@ -328,8 +469,27 @@ async def _async_handle_disarm_night_mode(hass: HomeAssistant, call: ServiceCall
     night mode" operation. Unlike a full disarm, it only stands down the
     night-mode groups and leaves any independently armed (away) groups armed,
     which `alarm_disarm` on the space panel cannot express (#233).
+
+    Like `alarm_disarm`, it needs the PIN of every targeted account that has
+    one, checked before anything is sent (GHSA-593m-f4j6-8pj5).
     """
+    from custom_components.aegis_ajax.service_security import validate_pin  # noqa: PLC0415
+
     targets = await _resolve_target_space_ids(hass, call)
+    if call.data.get("entity_id"):
+        # With no target these still act on every space (until 2.0.0, #568).
+        _require_panel_targets(targets, "disarm_night_mode")
+    raw_code: object = call.data.get("code")
+    try:
+        # Same coercion as the panel's disarm: `code: 1234` is the PIN "1234".
+        code: object = cv.string(raw_code)
+    except vol.Invalid:
+        code = raw_code
+    for entry in _loaded_entries(hass):
+        if not entry.options.get("use_pin_code", False):
+            continue
+        if any(coordinator is entry.runtime_data for coordinator, _ in targets):
+            await hass.async_add_executor_job(validate_pin, entry.options, code)
     refreshed: set[int] = set()
     for coordinator, space_id in targets:
         await coordinator.security_api.disarm_from_night_mode(space_id)
@@ -353,7 +513,7 @@ async def _async_handle_press_panic_button(hass: HomeAssistant, call: ServiceCal
     """
     from homeassistant.exceptions import ServiceValidationError  # noqa: PLC0415
 
-    if not call.data.get("confirm"):
+    if not _confirmed(call):
         raise ServiceValidationError(
             translation_domain=DOMAIN, translation_key="panic_confirm_required"
         )
@@ -362,12 +522,7 @@ async def _async_handle_press_panic_button(hass: HomeAssistant, call: ServiceCal
     longitude = call.data.get("longitude")
 
     targets = await _resolve_target_space_ids(hass, call)
-    if not targets:
-        raise ServiceValidationError(
-            translation_domain=DOMAIN,
-            translation_key="no_panel_for_target",
-            translation_placeholders={"service": "press_panic_button"},
-        )
+    _require_panel_targets(targets, "press_panic_button")
 
     for coordinator, space_id in targets:
         await coordinator.spaces_api.press_panic_button(
@@ -396,12 +551,7 @@ async def _async_handle_set_photo_on_demand_mode(hass: HomeAssistant, call: Serv
         )
 
     targets = await _resolve_target_space_ids(hass, call)
-    if not targets:
-        raise ServiceValidationError(
-            translation_domain=DOMAIN,
-            translation_key="no_panel_for_target",
-            translation_placeholders={"service": "set_photo_on_demand_mode"},
-        )
+    _require_panel_targets(targets, "set_photo_on_demand_mode")
 
     for coordinator, space_id in targets:
         space = coordinator.spaces.get(space_id)
@@ -500,37 +650,66 @@ def _async_register_services(hass: HomeAssistant) -> None:
     }
     # KeyError here means a name was added to _CUSTOM_SERVICE_NAMES without a
     # handler — fail loudly at setup rather than silently skipping it.
+    responses = {
+        "list_client_sessions": SupportsResponse.ONLY,
+        "terminate_other_client_sessions": SupportsResponse.OPTIONAL,
+        "refresh_alarm_images": SupportsResponse.OPTIONAL,
+    }
     for name in _CUSTOM_SERVICE_NAMES:
-        if name == "list_client_sessions":
-            hass.services.async_register(
+        supports_response = responses.get(name, SupportsResponse.NONE)
+        if name in _ADMIN_SERVICE_NAMES:
+            # Refuses a logged-in user who is not an administrator. Calls with
+            # no user (automations, scripts) still run. The schema keeps the
+            # helper's default from rejecting the service's own fields.
+            async_register_admin_service(
+                hass,
                 DOMAIN,
                 name,
                 service_handlers[name],
-                supports_response=SupportsResponse.ONLY,
-            )
-        elif name in {"terminate_other_client_sessions", "refresh_alarm_images"}:
-            hass.services.async_register(
-                DOMAIN,
-                name,
-                service_handlers[name],
-                supports_response=SupportsResponse.OPTIONAL,
+                schema=vol.Schema({}, extra=vol.ALLOW_EXTRA),
+                supports_response=supports_response,
             )
         else:
-            hass.services.async_register(DOMAIN, name, service_handlers[name])
+            hass.services.async_register(
+                DOMAIN, name, service_handlers[name], supports_response=supports_response
+            )
+
+    # An entity action on the bypass switch, so targets, areas and labels are
+    # resolved by Home Assistant (#694).
+    async_register_platform_entity_service(
+        hass,
+        DOMAIN,
+        "deactivate_device",
+        entity_domain="switch",
+        schema={
+            vol.Optional("mode", default=DEACTIVATE_MODE_PERMANENTLY): vol.In(
+                [DEACTIVATE_MODE_PERMANENTLY, DEACTIVATE_MODE_ONCE]
+            )
+        },
+        func=_async_deactivate_device,
+    )
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Set up the integration: services live here, not per entry (#603)."""
     _async_register_services(hass)
+    # Not a hard dependency: an install without the frontend has no dashboards
+    # to show the card in, and should not be made to load one.
+    if "frontend" in hass.config.components:
+        await async_register_card(hass)
     return True
 
 
 async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Migrate config entry to newer version."""
+    """Migrate config entries to the current version."""
+    if entry.version >= 3:
+        return True
+
+    new_data = dict(entry.data)
+    new_options = dict(entry.options)
+
     if entry.version == 1:
-        # v1 → v2: Move FCM credentials from options to data
-        new_data = dict(entry.data)
-        new_options = dict(entry.options)
+        # v1 → v2: Move FCM credentials from options to data.
         migrated = False
         for key in _FCM_KEYS:
             if key in new_options and new_options[key]:
@@ -540,24 +719,57 @@ async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 new_options.pop(key)
         if migrated:
             _LOGGER.info("Migrated FCM credentials from options to data")
-        hass.config_entries.async_update_entry(entry, data=new_data, options=new_options, version=2)
-    if entry.version == 2 and entry.minor_version < 2:
-        # 2.1 → 2.2: plaintext password → hash (#612; used to run on every setup)
-        new_data = dict(entry.data)
-        if "password" in new_data and "password_hash" not in new_data:
-            from custom_components.aegis_ajax.api.session import AjaxSession  # noqa: PLC0415
 
-            new_data["password_hash"] = AjaxSession.hash_password(new_data.pop("password"))
-            _LOGGER.warning(
-                "Migrated plaintext password to hash for entry %s. "
-                "Please reconfigure if issues arise.",
-                entry.entry_id,
-            )
-        hass.config_entries.async_update_entry(entry, data=new_data, minor_version=2)
+    # 2.1 → 2.2: plaintext password → hash (#612).
+    if (
+        (entry.version == 1 or (entry.version == 2 and entry.minor_version < 2))
+        and "password" in new_data
+        and "password_hash" not in new_data
+    ):
+        from custom_components.aegis_ajax.api.session import AjaxSession  # noqa: PLC0415
+
+        new_data["password_hash"] = AjaxSession.hash_password(new_data.pop("password"))
+        _LOGGER.warning(
+            "Migrated plaintext password to hash for entry %s. Please reconfigure if issues arise.",
+            entry.entry_id,
+        )
+
+    # v3 marks entries created by the commands-only flow. Updating every
+    # existing entry to the same version makes an older release refuse the
+    # whole restored configuration rather than partially loading entries and
+    # creating duplicate entities. Users rolling back should restore the HA
+    # backup made before this migration.
+    hass.config_entries.async_update_entry(
+        entry,
+        data=new_data,
+        options=new_options,
+        version=3,
+        minor_version=0,
+    )
+    _LOGGER.info("Migrated Aegis config entry %s to version 3", entry.entry_id)
     return True
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: AjaxCobrandedConfigEntry) -> bool:
+    commands_only = entry.data.get(CONF_ACCOUNT_ROLE) == ACCOUNT_ROLE_COMMANDS_ONLY
+    primary_coordinator: AjaxCobrandedCoordinator | None = None
+    primary_entry_id = str(entry.data.get(CONF_PRIMARY_ENTRY_ID, ""))
+    if commands_only:
+        primary_entry = hass.config_entries.async_get_entry(primary_entry_id)
+        if primary_entry is None or getattr(primary_entry, "runtime_data", None) is None:
+            raise ConfigEntryNotReady("The selected primary Ajax account is not loaded yet")
+        primary_coordinator = primary_entry.runtime_data
+        if getattr(primary_coordinator, "commands_only", False) is True:
+            raise ConfigEntryNotReady("A commands-only account cannot be used as the primary")
+        if getattr(primary_coordinator, "_shutdown_requested", False) is True:
+            raise ConfigEntryNotReady("The selected primary Ajax account is shutting down")
+
+        primary_spaces = set(primary_entry.data.get("spaces", []))
+        if not set(entry.data.get("spaces", [])) <= primary_spaces:
+            raise ConfigEntryNotReady(
+                "The commands-only account must use spaces from its primary account"
+            )
+
     # Surface a Repair when HA's runtime grpcio is below the version we
     # need; mostly hits HA OS where the manifest's pip-level requirement
     # doesn't apply. Self-clears on the next setup if HA gets upgraded.
@@ -651,16 +863,38 @@ async def async_setup_entry(hass: HomeAssistant, entry: AjaxCobrandedConfigEntry
         delay_panel_states=bool(
             entry.options.get(CONF_DELAY_PANEL_STATES, DEFAULT_DELAY_PANEL_STATES)
         ),
+        commands_only=commands_only,
+        primary_coordinator=primary_coordinator,
+        primary_entry_id=primary_entry_id,
+        account_label=str(entry.data.get(CONF_ACCOUNT_LABEL, "")),
     )
+    coordinator.config_entry = entry
+
     try:
         await coordinator.async_config_entry_first_refresh()
     except BaseException:
         # HA retries setup after ConfigEntryNotReady, building a fresh client
         # each attempt. Close this attempt's channel so retries don't leak one
         # gRPC channel per failure (also covers cancellation during refresh).
-        await client.close()
+        # A command-only coordinator also owns a listener on the primary, so
+        # shut it down here rather than leaving that listener behind when setup
+        # fails before runtime_data is assigned.
+        if commands_only:
+            await coordinator.async_shutdown()
+        else:
+            await client.close()
         raise
     entry.runtime_data = coordinator
+    if not commands_only:
+        for dependent in hass.config_entries.async_entries(DOMAIN):
+            if dependent.data.get(CONF_PRIMARY_ENTRY_ID) != entry.entry_id:
+                continue
+            dependent_coordinator = getattr(dependent, "runtime_data", None)
+            if (
+                dependent_coordinator is not None
+                and getattr(dependent_coordinator, "commands_only", False) is True
+            ):
+                dependent_coordinator.async_primary_loaded()
 
     # Attach the persistent-notification manager (2.2). Reads the current
     # options; the entry reloads on any options change, so this is rebuilt with
@@ -673,7 +907,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: AjaxCobrandedConfigEntry
     pn_event_types = entry.options.get(
         CONF_PERSISTENT_NOTIFICATION_EVENTS, DEFAULT_PERSISTENT_NOTIFICATION_EVENTS
     )
-    if pn_enabled and pn_event_types:
+    if not commands_only and pn_enabled and pn_event_types:
         from custom_components.aegis_ajax.persistent_notification import (  # noqa: PLC0415
             AjaxPersistentNotifier,
         )
@@ -705,50 +939,55 @@ async def async_setup_entry(hass: HomeAssistant, entry: AjaxCobrandedConfigEntry
     def _get_fcm(key: str) -> str:
         return str(entry.data.get(key, entry.options.get(key, "")))
 
-    entry.async_create_background_task(
-        hass,
-        coordinator.async_start_push_notifications(
-            fcm_project_id=_get_fcm("fcm_project_id"),
-            fcm_app_id=_get_fcm("fcm_app_id"),
-            fcm_api_key=_get_fcm("fcm_api_key"),
-            fcm_sender_id=_get_fcm("fcm_sender_id"),
-            entry_id=entry.entry_id,
-            app_label=str(entry.data.get("app_label", APPLICATION_LABEL)),
-            disable_push_warning=bool(
-                entry.options.get(CONF_DISABLE_PUSH_WARNING, DEFAULT_DISABLE_PUSH_WARNING)
+    if not commands_only:
+        entry.async_create_background_task(
+            hass,
+            coordinator.async_start_push_notifications(
+                fcm_project_id=_get_fcm("fcm_project_id"),
+                fcm_app_id=_get_fcm("fcm_app_id"),
+                fcm_api_key=_get_fcm("fcm_api_key"),
+                fcm_sender_id=_get_fcm("fcm_sender_id"),
+                entry_id=entry.entry_id,
+                app_label=str(entry.data.get("app_label", APPLICATION_LABEL)),
+                disable_push_warning=bool(
+                    entry.options.get(CONF_DISABLE_PUSH_WARNING, DEFAULT_DISABLE_PUSH_WARNING)
+                ),
             ),
-        ),
-        name=f"aegis_ajax_fcm_start_{entry.entry_id}",
+            name=f"aegis_ajax_fcm_start_{entry.entry_id}",
+        )
+
+    if not commands_only:
+        # Schedule photo cleanup
+        from datetime import timedelta  # noqa: PLC0415
+
+        from homeassistant.helpers.event import async_track_time_interval  # noqa: PLC0415
+
+        from custom_components.aegis_ajax.photo_storage import cleanup_old_photos  # noqa: PLC0415
+
+        retention_days = entry.options.get("photo_retention_days", 30)
+        max_photos = entry.options.get("photo_max_per_device", 100)
+
+        async def _photo_cleanup(_now: object = None) -> None:
+            # Every entry cleans the same photo folder: one cleanup at a time (#611).
+            async with _PHOTO_CLEANUP_LOCK:
+                deleted = await cleanup_old_photos(hass, retention_days, max_photos)
+            if deleted:
+                _LOGGER.debug("Cleaned up %d old photos", len(deleted))
+
+        # Schedule cleanup every 24h (first run deferred to avoid blocking startup)
+        unsub_cleanup = async_track_time_interval(hass, _photo_cleanup, timedelta(hours=24))
+        entry.async_create_background_task(
+            hass, _photo_cleanup(), name=f"aegis_ajax_photo_cleanup_{entry.entry_id}"
+        )
+        entry.async_on_unload(unsub_cleanup)
+
+    if not commands_only:
+        _async_register_hub_devices(hass, entry, coordinator)
+        _async_remove_foreign_keyfob_devices(hass, entry, coordinator)
+    await hass.config_entries.async_forward_entry_setups(
+        entry, PLATFORMS_COMMANDS_ONLY if commands_only else PLATFORMS
     )
-
-    # Schedule photo cleanup
-    from datetime import timedelta  # noqa: PLC0415
-
-    from homeassistant.helpers.event import async_track_time_interval  # noqa: PLC0415
-
-    from custom_components.aegis_ajax.photo_storage import cleanup_old_photos  # noqa: PLC0415
-
-    retention_days = entry.options.get("photo_retention_days", 30)
-    max_photos = entry.options.get("photo_max_per_device", 100)
-
-    async def _photo_cleanup(_now: object = None) -> None:
-        # Every entry cleans the same photo folder: one cleanup at a time (#611).
-        async with _PHOTO_CLEANUP_LOCK:
-            deleted = await cleanup_old_photos(hass, retention_days, max_photos)
-        if deleted:
-            _LOGGER.debug("Cleaned up %d old photos", len(deleted))
-
-    # Schedule cleanup every 24h (first run deferred to avoid blocking startup)
-    unsub_cleanup = async_track_time_interval(hass, _photo_cleanup, timedelta(hours=24))
-    entry.async_create_background_task(
-        hass, _photo_cleanup(), name=f"aegis_ajax_photo_cleanup_{entry.entry_id}"
-    )
-    entry.async_on_unload(unsub_cleanup)
-
-    _async_register_hub_devices(hass, entry, coordinator)
-    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     coordinator.mark_platforms_set_up()
-
     # Auto-label entities for easy grouping in automations.
     # Users can disable this from the OptionsFlow when they prefer to manage
     # labels manually (the label registry is otherwise authoritative and
@@ -759,19 +998,24 @@ async def async_setup_entry(hass: HomeAssistant, entry: AjaxCobrandedConfigEntry
         except Exception:
             _LOGGER.debug("Auto-labeling skipped (labels API not available)")
 
-    # Reload integration when options or credentials change (e.g. FCM credentials)
-    reload_state = _reload_relevant_state(entry)
+    _async_register_reload_listener(entry)
 
-    async def _async_update_listener(hass: HomeAssistant, entry: AjaxCobrandedConfigEntry) -> None:
+    return True
+
+
+@callback
+def _async_register_reload_listener(entry: ConfigEntry) -> None:
+    """Reload the integration when options or credentials change (e.g. FCM credentials)."""
+    reload_state = reload_relevant_state(entry.data, entry.options)
+
+    async def _async_update_listener(hass: HomeAssistant, entry: ConfigEntry) -> None:
         # A refreshed session token is written to entry.data at runtime; that
         # alone must not restart everything and call Ajax again (#609).
-        if _reload_relevant_state(entry) == reload_state:
+        if reload_relevant_state(entry.data, entry.options) == reload_state:
             return
         await hass.config_entries.async_reload(entry.entry_id)
 
     entry.async_on_unload(entry.add_update_listener(_async_update_listener))
-
-    return True
 
 
 _LABEL_RULES: dict[str, set[str]] = {
@@ -839,6 +1083,44 @@ def _async_register_hub_devices(
             )
 
 
+@callback
+def _async_remove_foreign_keyfob_devices(
+    hass: HomeAssistant, entry: ConfigEntry, coordinator: AjaxCobrandedCoordinator
+) -> None:
+    """Remove the "Keyfobs" devices of hubs outside this entry's spaces (#705).
+
+    Before the hub connection was filtered by space, a PRO account got one for
+    every hub it can see, each with an entity per access card named after its
+    holder. Home Assistant never removes a device an integration stops
+    providing, so they are removed here, with their entities.
+
+    A device another entry also holds is not ours to delete: an entry set up
+    for that hub's space keeps its own. Home Assistant 2026.11 gave a device a
+    single config entry (`config_entry_id`) and retired both the set of
+    entries and detaching one of them, so the older shape is read only when
+    the new one is absent.
+    """
+    own_hubs = {space.hub_id for space in coordinator.spaces.values()}
+    if not own_hubs:
+        return
+    registry = dr.async_get(hass)
+    for device in dr.async_entries_for_config_entry(registry, entry.entry_id):
+        for domain, identifier in device.identifiers:
+            if domain != DOMAIN or not identifier.endswith("_keyfobs"):
+                continue
+            if identifier.removesuffix("_keyfobs") not in own_hubs:
+                single_entry = hasattr(device, "config_entry_id")
+                shared = (
+                    getattr(device, "is_composite_device", False)
+                    if single_entry
+                    else device.config_entries != {entry.entry_id}
+                )
+                if not shared:
+                    registry.async_remove_device(device.id)
+                elif not single_entry:
+                    registry.async_update_device(device.id, remove_config_entry_id=entry.entry_id)
+
+
 async def _async_apply_labels(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """Create labels and assign them to entities based on domain and device_class."""
     from homeassistant.helpers import entity_registry as er  # noqa: PLC0415
@@ -889,17 +1171,30 @@ async def _async_apply_labels(hass: HomeAssistant, entry: ConfigEntry) -> None:
 _SESSION_KEYS = frozenset({"session_token", "user_hex_id", "device_id"})
 
 
-def _reload_relevant_state(entry: ConfigEntry) -> tuple[dict[str, Any], dict[str, Any]]:
+def reload_relevant_state(
+    data: Mapping[str, Any], options: Mapping[str, Any]
+) -> tuple[dict[str, Any], dict[str, Any]]:
     """Options and data minus the session the integration refreshes itself."""
-    data = {k: v for k, v in entry.data.items() if k not in _SESSION_KEYS}
-    return dict(entry.options), data
+    return dict(options), {k: v for k, v in data.items() if k not in _SESSION_KEYS}
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: AjaxCobrandedConfigEntry) -> bool:
-    unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    commands_only = entry.data.get(CONF_ACCOUNT_ROLE) == ACCOUNT_ROLE_COMMANDS_ONLY
+    platforms = PLATFORMS_COMMANDS_ONLY if commands_only else PLATFORMS
+    unload_ok = await hass.config_entries.async_unload_platforms(entry, platforms)
     if unload_ok:
         coordinator: AjaxCobrandedCoordinator = entry.runtime_data
         await coordinator.async_shutdown()
+        if not commands_only:
+            for dependent in hass.config_entries.async_entries(DOMAIN):
+                if dependent.data.get(CONF_PRIMARY_ENTRY_ID) != entry.entry_id:
+                    continue
+                dependent_coordinator = getattr(dependent, "runtime_data", None)
+                if (
+                    dependent_coordinator is not None
+                    and getattr(dependent_coordinator, "commands_only", False) is True
+                ):
+                    dependent_coordinator.async_primary_unloaded()
     return unload_ok
 
 
@@ -948,6 +1243,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: AjaxCobrandedConfigEntr
     )
 
     await async_remove_fcm_stores(hass, entry.entry_id)
+    async_clear_service_pin_transitions(hass, entry_id=entry.entry_id)
     if "session_token" not in entry.data or "user_hex_id" not in entry.data:
         return
 

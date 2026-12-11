@@ -7,10 +7,10 @@ import contextlib
 import logging
 import time
 from datetime import datetime, timedelta
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 from homeassistant.const import EVENT_HOMEASSISTANT_STOP
-from homeassistant.core import CALLBACK_TYPE, Event, callback
+from homeassistant.core import CALLBACK_TYPE, Context, Event, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
@@ -63,14 +63,23 @@ from custom_components.aegis_ajax.const import (
     DOMAIN,
     HUB_DEVICE_TEMP_REFRESH_INTERVAL,
     HUB_DEVICE_TEMPERATURE_DEVICE_TYPES,
+    KEYPAD_ACCESS_EVENT_TYPE,
+    LIGHT_SWITCH_BUTTON_LOCK_DEVICE_TYPES,
+    LIGHT_SWITCH_BUTTONS_LOCKED_BIT,
+    LIGHT_SWITCH_LEGACY_LOCK_KEY,
+    LIGHT_SWITCH_OBJECT_TYPE,
+    LIGHT_SWITCH_SETTINGS_KEY,
     MAX_POLL_INTERVAL,
     MIN_POLL_INTERVAL,
     MOTION_PUSH_AUTO_OFF_SECONDS,
     SECURITY_EVENT_REFRESH_COOLDOWN,
+    SECURITY_STATE_EVENT_TYPES,
     SIGNAL_NEW_DEVICE,
     SIREN_ALARM_DURATION_KEY,
     SIREN_SETTINGS_CONFIRM_DELAY,
     SIREN_VOLUME_LEVEL_KEY,
+    WIRE_INPUT_MT_ALWAYS_ACTIVE_KEY,
+    WIRE_INPUT_MT_OBJECT_TYPE,
     ChimeStatus,
     ConnectionStatus,
 )
@@ -330,6 +339,20 @@ _HTS_BUTTON_ACTIVITY_CANDIDATE_KEYS: tuple[int, ...] = (0x39, 0x40)
 # hub-wide and is not this device's activity.
 _HTS_BUTTON_PRESS_KEY = 0x39
 
+# KeyPad Outdoor / TouchScreen (#686): a 1-byte counter on the keypad's status
+# row that moves on every pass or code it reads. The only trace of a pass that
+# opens a door without arming; for an arm or disarm it moves about a second
+# before the hub's event. One read can move it two or three times over several
+# seconds, so a move within the burst window after the last fired event is the
+# same read. Measured from the last event, not the last move, so a keypad used
+# every few seconds without pause still fires every window.
+# ponytail: two real reads inside the window collapse into one event.
+_HTS_KEYPAD_ACCESS_KEY = 0x31
+_KEYPAD_ACCESS_BURST_S = 10.0
+# How long after a keypad read an arm/disarm event is credited to that keypad.
+_KEYPAD_ATTRIBUTION_S = 5.0
+_KEYPAD_ATTRIBUTED_EVENT_TYPES = SECURITY_STATE_EVENT_TYPES | {"arm_failed"}
+
 # How many distinct keyfob-shaped rows the coordinator will remember as
 # unrecognised (#504). A hub has a handful of keyfobs; the cap exists so a hub
 # that suddenly emits many near-miss rows cannot grow this without bound, since
@@ -411,6 +434,20 @@ def _describe_hts_epoch(value: bytes) -> str:
     return dt_util.utc_from_timestamp(seconds).isoformat()
 
 
+def _describe_light_switch_settings(raw: bytes | None) -> str:
+    """Spell out a LightSwitch 0x34 byte bit by bit for the #641 debug log."""
+    if raw is None:
+        return "absent"
+    if len(raw) != 1:
+        return f"unexpected {len(raw)}b {raw.hex()}"
+    value = raw[0]
+    return (
+        f"0x{value:02x} backlight={value & 1} buttons_locked={value >> 1 & 1} "
+        f"state_memory={value >> 2 & 1} current_threshold={value >> 3 & 1} "
+        f"other_bits=0x{value & 0xF0:02x}"
+    )
+
+
 # Marks a `tamper` status as sourced from the HTS status stream rather than the
 # gRPC device stream. The gRPC snapshot on these hubs has no tamper field at
 # all, so a fresh snapshot would silently wipe the status; this lets
@@ -471,6 +508,15 @@ _STATUS_EXTRA_KEYS: dict[str, tuple[str, ...]] = {
 _AUTO_RELOADED_FOR: dict[str, set[str]] = {}
 
 
+class Actor(NamedTuple):
+    """Who armed or disarmed a space, as told by the arm/disarm push."""
+
+    event_type: str
+    name: str
+    at: float  # time.monotonic()
+    context: Context | None = None
+
+
 class AjaxCobrandedCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     def __init__(
         self,
@@ -481,13 +527,26 @@ class AjaxCobrandedCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         on_session_persist: Callable[[str, str], None] | None = None,
         entry_id: str = "",
         delay_panel_states: bool = False,
+        commands_only: bool = False,
+        primary_coordinator: AjaxCobrandedCoordinator | None = None,
+        primary_entry_id: str = "",
+        account_label: str = "",
     ) -> None:
         poll_interval = max(MIN_POLL_INTERVAL, min(MAX_POLL_INTERVAL, poll_interval))
         super().__init__(
-            hass, _LOGGER, name=DOMAIN, update_interval=timedelta(seconds=poll_interval)
+            hass,
+            _LOGGER,
+            name=DOMAIN,
+            update_interval=None if commands_only else timedelta(seconds=poll_interval),
         )
         self._poll_interval = poll_interval
         self.entry_id = entry_id
+        self._commands_only = commands_only
+        self._primary_coordinator = primary_coordinator
+        self._primary_entry_id = primary_entry_id
+        self.account_label = account_label
+        self._command_account_authenticated = False
+        self._primary_unsub: CALLBACK_TYPE | None = None
         # Device ids the platforms saw at setup; None until they ran (#608).
         self._devices_at_setup: set[str] | None = None
         self._client = client
@@ -504,7 +563,8 @@ class AjaxCobrandedCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._media_api = MediaApi(client)
         self.spaces: dict[str, Space] = {}
         self.devices: dict[str, Device] = {}
-        self.rooms: dict[str, Room] = {}
+        # Keyed by (hub_id, room_id): every hub numbers its rooms from 00000001 (#724).
+        self.rooms: dict[tuple[str, str], Room] = {}
         self.sim_info: dict[str, SimCardInfo] = {}
         # Hubs whose SIM read has already failed once. Only used to keep the
         # warning to one line per hub (#379); cleared on a later success.
@@ -530,10 +590,13 @@ class AjaxCobrandedCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._stream_tasks: list[asyncio.Task[None]] = []
         self._streams_started: bool = False
         self._event_entities: dict[str, Any] = {}
+        # Who last armed or disarmed each space, from the arm/disarm push:
+        # The alarm panel reads it for `changed_by` (#659). Not persisted.
+        self.last_actors: dict[str, Actor] = {}
         # device_id -> per-device doorbell event entity (#173)
         self._device_event_entities: dict[str, Any] = {}
         # device_id -> cancel handle for a pending motion auto-off timer (#173)
-        self._motion_off_cancels: dict[str, Any] = {}
+        self._alert_off_cancels: dict[tuple[str, str], Any] = {}
         self.last_photo_urls: dict[str, str] = {}
         # Incremented after saving a historical alarm image. Camera entities
         # compare it before serving a cached `last.jpg`, so a dashboard shows
@@ -649,6 +712,11 @@ class AjaxCobrandedCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # (same shape as `self.devices` keys). Empty dict = no readings
         # snapshotted yet OR no electrical devices in the install.
         self.device_readings: dict[str, DeviceReadings] = {}
+        # LightSwitch settings byte, HTS key 0x34 (#641), keyed like
+        # `self.devices`. Only rows of the families that report it land here.
+        self.light_switch_settings: dict[str, int] = {}
+        # Byte we wrote and are waiting to see the hub report back (#641).
+        self._light_switch_expected: dict[str, int] = {}
         # SpaceControl keyfobs (HTS-only; not in the gRPC device snapshot).
         # Populated from SETTINGS_BODY rows via `_on_hts_device_kv`. Keyed by
         # upper-case 8-char device id. The binary_sensor platform creates a
@@ -684,6 +752,12 @@ class AjaxCobrandedCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # platform. Kept apart from `_device_event_entities` (doorbells) so the
         # two dispatch paths can never collide on a shared device id.
         self._button_event_entities: dict[str, Any] = {}
+        # KeyPad access counter (#686): last value, when it last moved and
+        # when it last fired, per keypad, plus the per-keypad event entities.
+        self._keypad_access_counters: dict[str, int] = {}
+        self._keypad_last_read: dict[str, float] = {}
+        self._keypad_last_fired: dict[str, float] = {}
+        self._keypad_event_entities: dict[str, Any] = {}
         # Devices whose row has been seen in at least one body snapshot. Needed
         # to tell a delta-only key apart from a key we simply haven't baselined
         # yet: once a device's body row has arrived without a given key, that
@@ -722,7 +796,7 @@ class AjaxCobrandedCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # `get_devices_snapshot` call. Tests construct the coordinator
         # without an entry_id; in that mode the cache is disabled.
         self._devices_cache: DevicesCache | None = (
-            DevicesCache(hass, entry_id) if entry_id else None
+            DevicesCache(hass, entry_id, space_ids) if entry_id else None
         )
 
         # What the hub's battery deltas actually carry (#506). Disabled in the
@@ -733,6 +807,81 @@ class AjaxCobrandedCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._monitoring_companies_store: MonitoringCompaniesStore | None = (
             MonitoringCompaniesStore(hass, entry_id) if entry_id else None
         )
+
+        if self._commands_only and self._primary_coordinator is not None:
+            self._primary_unsub = self._primary_coordinator.async_add_listener(
+                self._async_primary_updated
+            )
+            self._copy_primary_state()
+
+    @property
+    def commands_only(self) -> bool:
+        """Whether this entry sends commands without owning read streams."""
+        return self._commands_only
+
+    @property
+    def primary_loaded(self) -> bool:
+        """Whether the selected primary entry is currently loaded."""
+        if not self._commands_only or self._primary_coordinator is None:
+            return True
+        entry = self.hass.config_entries.async_get_entry(self._primary_entry_id)
+        if entry is None or getattr(entry, "runtime_data", None) is not self._primary_coordinator:
+            return False
+        return not bool(getattr(self._primary_coordinator, "_shutdown_requested", False))
+
+    @callback
+    def _async_primary_updated(self) -> None:
+        """Mirror primary state and notify command-only alarm entities."""
+        self._copy_primary_state()
+
+    def _copy_primary_state(self) -> None:
+        primary = self._primary_coordinator
+        if primary is None or not self.primary_loaded:
+            self.spaces = {}
+            self.devices = {}
+            self.rooms = {}
+            self.alarmed_space_ids = set()
+            self.delay_overlays = {}
+        else:
+            self.spaces = primary.spaces
+            self.devices = primary.devices
+            self.rooms = primary.rooms
+            self.alarmed_space_ids = primary.alarmed_space_ids
+            self.delay_overlays = primary.delay_overlays
+            self.delay_panel_states = primary.delay_panel_states
+        self.async_set_updated_data({"spaces": self.spaces, "devices": self.devices})
+
+    @callback
+    def async_primary_unloaded(self) -> None:
+        """Make dependent panels unavailable when the primary unloads."""
+        self.spaces = {}
+        self.devices = {}
+        self.rooms = {}
+        self.alarmed_space_ids = set()
+        self.delay_overlays = {}
+        self.async_set_updated_data({"spaces": self.spaces, "devices": self.devices})
+
+    @callback
+    def async_primary_loaded(self) -> None:
+        """Rebind and refresh dependent panels after the primary reloads.
+
+        A primary config-entry reload creates a new coordinator object. The
+        dependent account must follow that object; otherwise its old
+        ``_primary_coordinator`` is shut down and ``primary_loaded`` remains
+        false forever, even though the primary entities are healthy again.
+        """
+        if not self._commands_only:
+            return
+        entry = self.hass.config_entries.async_get_entry(self._primary_entry_id)
+        primary = getattr(entry, "runtime_data", None) if entry is not None else None
+        if primary is None or getattr(primary, "commands_only", False) is True:
+            return
+        if primary is not self._primary_coordinator:
+            if self._primary_unsub is not None:
+                self._primary_unsub()
+            self._primary_coordinator = primary
+            self._primary_unsub = primary.async_add_listener(self._async_primary_updated)
+        self._copy_primary_state()
 
     @property
     def battery_delta_shapes(self) -> dict[str, int]:
@@ -1202,12 +1351,24 @@ class AjaxCobrandedCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return False
 
     async def _async_update_data(self) -> dict[str, Any]:
+        if self._commands_only:
+            if not self._command_account_authenticated:
+                await self._ensure_authenticated()
+                self.update_interval = None
+                self._command_account_authenticated = True
+            self._copy_primary_state()
+            self._last_update_success_time = dt_util.utcnow()
+            return {"spaces": self.spaces, "devices": self.devices}
+
         # UNIMPLEMENTED means "API retired" only on the core calls; later
         # feature calls may lack one method without the API being gone.
         core_done = False
         try:
             await self._ensure_authenticated()
             self.spaces = await self._refresh_spaces()
+            if self._hts_client is not None:
+                # HTS may have started before any space was known (#721)
+                self._hts_client.allowed_hub_ids = self._selected_hub_ids()
             core_done = True
             async_clear_client_rejected(self.hass)
             self._drop_cleared_alarms()
@@ -1360,6 +1521,11 @@ class AjaxCobrandedCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 # it flips the panel from armed_night to armed_custom_bypass
                 # on every plain poll while night mode is on (#284).
                 if previous.groups or previous.group_mode_enabled:
+                    # A change nothing announced (a security schedule, #678)
+                    # shows up here first: re-read the groups in this same
+                    # update instead of leaving them as they were for an hour.
+                    if previous.groups and s.security_state != previous.security_state:
+                        self._force_snapshot_refresh = True
                     s = dc_replace(
                         s,
                         groups=previous.groups,
@@ -1477,16 +1643,28 @@ class AjaxCobrandedCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # so a transient error can't pin the integration into snapshotting on
         # every poll — the 300s poll and hourly gate remain the backstops.
         self._force_snapshot_refresh = False
-        refreshed_rooms: dict[str, Room] = {}
+        refreshed_rooms: dict[tuple[str, str], Room] = {}
+        failed = False
         for space_id in self.spaces:
             try:
                 snapshot = await self._spaces_api.get_space_snapshot(space_id)
             except Exception:  # noqa: BLE001
                 _LOGGER.debug("Failed to fetch rooms for space %s", space_id, exc_info=True)
+                failed = True
+                # This space keeps the rooms it had; the others still update.
+                refreshed_rooms.update(
+                    {key: r for key, r in self.rooms.items() if r.space_id == space_id}
+                )
                 continue
-            for room in snapshot.rooms:
-                refreshed_rooms[room.id] = room
             current_space = self.spaces.get(space_id)
+            hub_id = current_space.hub_id if current_space is not None else space_id
+            for room in snapshot.rooms:
+                refreshed_rooms[(hub_id, room.id)] = room
+                if self._space_ids is not None and len(self._space_ids) == 1:
+                    # Video Edge devices have no hub of their own (#489); with one
+                    # configured space a room id is unambiguous, so they look it up
+                    # here. Not `self.spaces`: it can miss a configured space.
+                    refreshed_rooms[("", room.id)] = room
             if current_space is not None:
                 self.spaces[space_id] = dc_replace(
                     current_space,
@@ -1496,7 +1674,8 @@ class AjaxCobrandedCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     chime_status=snapshot.chime_status,
                 )
         self.rooms = refreshed_rooms
-        self._rooms_last_fetch = now
+        # After a failure, try again in ten minutes, not in an hour.
+        self._rooms_last_fetch = now - (rooms_refresh_interval - 600.0 if failed else 0.0)
 
     def _schedule_hub_device_temperature_refresh(self) -> None:
         """Start the dedicated per-device-temperature refresh timer (#220, #229).
@@ -1943,6 +2122,13 @@ class AjaxCobrandedCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if self._hts_client is None:
             await self._start_hts()
 
+    def _selected_hub_ids(self) -> set[str] | None:
+        """Hub ids of the selected spaces, or None (every hub) while none is known.
+
+        An empty set would skip every hub, ours included (#721).
+        """
+        return {s.hub_id for s in self.spaces.values() if s.hub_id} or None
+
     async def _start_hts(self) -> None:
         """Start HTS in the background — never block the caller.
 
@@ -1982,6 +2168,7 @@ class AjaxCobrandedCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 user_hex_id=session.user_hex_id or "",
                 device_id=session.device_id,
                 app_label=session.app_label,
+                allowed_hub_ids=self._selected_hub_ids(),
             )
         except Exception as exc:
             _LOGGER.warning(
@@ -2028,8 +2215,21 @@ class AjaxCobrandedCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             )
             self._hts_client = None
 
+    def _is_foreign_hub(self, hub_id: str) -> bool:
+        """True for a hub of the account that is in none of this entry's spaces (#705).
+
+        The hub connection covers every hub the account can see. On a PRO
+        account that is every customer's hub, while the entry was set up for
+        some spaces only. Unknown until the spaces are loaded, and then it
+        says no: dropping our own hub's rows would be worse than a late filter.
+        """
+        own = {space.hub_id for space in self.spaces.values()}
+        return bool(own) and hub_id not in own
+
     def _on_hts_update(self, hub_id: str, state: HubNetworkState) -> None:
         """Handle hub network state update from HTS."""
+        if self._is_foreign_hub(hub_id):
+            return
         self.hub_network[hub_id] = state
         self.async_set_updated_data({"spaces": self.spaces, "devices": self.devices})
 
@@ -2058,6 +2258,10 @@ class AjaxCobrandedCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         `coordinator.device_readings` and fires `async_set_updated_data`
         so the sensor entities pick the change up immediately.
         """
+        # Rows of another space's hub: its access cards and keyfobs, with the
+        # holders' names, do not belong in this entry (#705).
+        if self._is_foreign_hub(hub_id):
+            return
         from custom_components.aegis_ajax.api.hts.hub_state import (  # noqa: PLC0415
             parse_device_readings,
         )
@@ -2078,6 +2282,8 @@ class AjaxCobrandedCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # Per-detector exit/entry delay seconds, 0xAC/0xAD (#454) — only the
         # SETTINGS_BODY row carries them; a row without the keys is left alone.
         self._track_arm_delays(device_id_hex, kv)
+        # LightSwitch "Lock switch buttons" and its sibling flags, 0x34 (#641).
+        self._track_light_switch_settings(device_id_hex, device, kv, from_body=from_body)
         # Case tampering via HTS 0x04/0x0f (#339), for hubs that carry the
         # signal only on the status stream. Runs before anything that can
         # return early so every device family is covered.
@@ -2104,6 +2310,8 @@ class AjaxCobrandedCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._log_hts_button_activity_candidates(device_id_hex, device, kv, from_body=from_body)
         # Button control-mode press (#348) — fires the per-device event entity.
         self._maybe_fire_button_press(device_id_hex, device, kv)
+        # KeyPad pass or code (#686) — fires the per-keypad event entity.
+        self._maybe_fire_keypad_access(device_id_hex, device, kv, from_body=from_body)
         # Internal temperature via HTS 0x02 (#229), for device families with no
         # gRPC temperature source (Curtain Outdoor Plus/Base). Additive: only
         # fills when the device doesn't already carry a temperature, so devices
@@ -2491,6 +2699,52 @@ class AjaxCobrandedCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """Register a per-device Button press event entity (#348)."""
         self._button_event_entities[device_id] = entity
 
+    def _maybe_fire_keypad_access(
+        self, device_id_hex: str, device: Device, kv: dict[int, bytes], *, from_body: bool
+    ) -> None:
+        """Fire the keypad's access event when its read counter moves (#686).
+
+        Only live deltas fire: the body snapshot sets the baseline at connect
+        and re-reports it every minute. Any change counts, the counter wraps.
+        """
+        if not capabilities_for(device).is_access_reader:
+            return
+        raw = kv.get(_HTS_KEYPAD_ACCESS_KEY)
+        if raw is None or len(raw) != 1:
+            return
+        previous = self._keypad_access_counters.get(device_id_hex)
+        self._keypad_access_counters[device_id_hex] = raw[0]
+        if from_body or previous is None or previous == raw[0]:
+            return
+        now = time.monotonic()
+        self._keypad_last_read[device_id_hex] = now
+        last_fired = self._keypad_last_fired.get(device_id_hex)
+        if last_fired is not None and now - last_fired < _KEYPAD_ACCESS_BURST_S:
+            return
+        self._keypad_last_fired[device_id_hex] = now
+        _LOGGER.debug(
+            "Keypad %s read a pass or code (0x31 %s -> %s)", device_id_hex, previous, raw[0]
+        )
+        entity = self._keypad_event_entities.get(device_id_hex)
+        if entity is not None:
+            entity.handle_event(KEYPAD_ACCESS_EVENT_TYPE, {"device_id": device_id_hex})
+
+    def _recent_keypad(self, hub_id: str) -> Device | None:
+        """The keypad of this hub that read a pass or code just now, if any (#686)."""
+        now = time.monotonic()
+        recent = [
+            (read_at, device_id)
+            for device_id, read_at in self._keypad_last_read.items()
+            if now - read_at <= _KEYPAD_ATTRIBUTION_S
+            and (device := self.devices.get(device_id)) is not None
+            and device.hub_id == hub_id
+        ]
+        return self.devices[max(recent)[1]] if recent else None
+
+    def register_keypad_event_entity(self, device_id: str, entity: object) -> None:
+        """Register a per-keypad access event entity (#686)."""
+        self._keypad_event_entities[device_id] = entity
+
     def _maybe_apply_hts_device_tamper(
         self, device_id_hex: str, device: Device, kv: dict[int, bytes]
     ) -> None:
@@ -2766,6 +3020,12 @@ class AjaxCobrandedCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         ):
             return
         self.keyfob_unrecognised_rows[device_id_hex] = record
+        if len(keys & KEYFOB_SHAPE) * 2 < len(KEYFOB_SHAPE):
+            # Under half the keyfob sub-keys: another kind of device that
+            # happens to have a name and an index (a detector the account
+            # list doesn't match, #689), not a keyfob a firmware changed.
+            # Diagnostics keep the row; the log stays quiet.
+            return
         _LOGGER.warning(
             "Row %s on hub %s looks like a SpaceControl keyfob but does not match the "
             "known shape, so no keyfob entity is provided for it: missing sub-keys %s, "
@@ -3159,7 +3419,17 @@ class AjaxCobrandedCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         caller). Unknown spaces are ignored — a push for a space this entry
         doesn't manage must not create state.
         """
-        if space_id not in self.spaces:
+        from custom_components.aegis_ajax.const import SecurityState  # noqa: PLC0415
+
+        space = self.spaces.get(space_id)
+        if space is None:
+            return
+        # A disarmed space shows no alarm, and an entry kept from then would
+        # turn the panel `triggered` the moment it is armed (#676). Groups
+        # count: a group arm push updates the group at once, the space-level
+        # state only on the next re-read.
+        off = (SecurityState.DISARMED, SecurityState.NONE)
+        if space.security_state in off and all(g.security_state in off for g in space.groups):
             return
         self.alarmed_space_ids.add(space_id)
         # An alarm ends any running delay (#454): `triggered` wins, and the
@@ -3200,6 +3470,166 @@ class AjaxCobrandedCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             delays.arm_delay_seconds,
             delays.alarm_delay_seconds,
             delays.night_mode,
+        )
+
+    def _track_light_switch_settings(
+        self, device_id_hex: str, device: Device, kv: dict[int, bytes], *, from_body: bool
+    ) -> None:
+        """Keep a LightSwitch's 0x34 settings byte from its HTS row (#641).
+
+        Bit 1 is "Lock switch buttons"; bits 0, 2 and 3 are backlight, state
+        memory and the current threshold. Every sighting is logged at DEBUG
+        with the decoded bits, so a reporter's log shows what the hub said
+        before and after a change. A row that also carries 0x4b belongs to the
+        older family, where 0x34 isn't this setting, so it is never tracked.
+        """
+        if device.device_type not in LIGHT_SWITCH_BUTTON_LOCK_DEVICE_TYPES:
+            return
+        raw = kv.get(LIGHT_SWITCH_SETTINGS_KEY)
+        legacy = kv.get(LIGHT_SWITCH_LEGACY_LOCK_KEY)
+        if raw is None and legacy is None:
+            return
+        _LOGGER.debug(
+            "LightSwitch %s (%s) %s row: 0x34=%s 0x4b=%s keys=%s",
+            device_id_hex,
+            device.device_type,
+            "body" if from_body else "update",
+            _describe_light_switch_settings(raw),
+            legacy.hex() if legacy is not None else None,
+            ",".join(f"0x{k:02x}" for k in sorted(kv)),
+        )
+        if legacy is not None or raw is None or len(raw) != 1:
+            return
+        value = raw[0]
+        expected = self._light_switch_expected.pop(device_id_hex, None)
+        if expected is not None:
+            if value == expected:
+                _LOGGER.info(
+                    "LightSwitch %s confirmed the write: settings 0x%02x (%s)",
+                    device_id_hex,
+                    value,
+                    _describe_light_switch_settings(raw),
+                )
+            else:
+                _LOGGER.warning(
+                    "LightSwitch %s reported settings 0x%02x after we wrote 0x%02x (%s)",
+                    device_id_hex,
+                    value,
+                    expected,
+                    _describe_light_switch_settings(raw),
+                )
+        if self.light_switch_settings.get(device_id_hex) == value:
+            return
+        self.light_switch_settings[device_id_hex] = value
+        self.async_set_updated_data({"spaces": self.spaces, "devices": self.devices})
+
+    async def async_set_light_switch_buttons_locked(self, device_id: str, *, locked: bool) -> None:
+        """Lock or unlock a LightSwitch's touch buttons, like the app (#641).
+
+        Rewrites the whole 0x34 byte from the value the hub last reported,
+        flipping only bit 1, because that's how the app writes it. One HTS
+        frame per call; no request is sent when nothing would change.
+        """
+        device = self.devices.get(device_id)
+        current = self.light_switch_settings.get(device_id)
+        hts_client = self._hts_client
+        if device is None or current is None or hts_client is None or not hts_client.is_connected:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="command_failed",
+                translation_placeholders={"reason": "hub connection (HTS) not active"},
+            )
+        if locked:
+            new = current | LIGHT_SWITCH_BUTTONS_LOCKED_BIT
+        else:
+            new = current & ~LIGHT_SWITCH_BUTTONS_LOCKED_BIT
+        if new == current:
+            return
+        try:
+            answer = await hts_client.write_device_parameter(
+                device.hub_id,
+                LIGHT_SWITCH_OBJECT_TYPE,
+                device_id,
+                LIGHT_SWITCH_SETTINGS_KEY,
+                bytes([new]),
+            )
+        except HtsConnectionError as exc:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="command_failed",
+                translation_placeholders={"reason": str(exc)},
+            ) from exc
+        name = COMMAND_ANSWERS.get(answer, f"0x{answer:02X}")
+        _LOGGER.info(
+            "LightSwitch %s buttons %s: wrote settings 0x%02x -> 0x%02x, hub answered %s",
+            device_id,
+            "locked" if locked else "unlocked",
+            current,
+            new,
+            name,
+        )
+        if answer in (0x01, 0x02, 0x09):
+            # The entity follows the byte the hub reports next; until then show
+            # what we wrote, and check the report against it.
+            self._light_switch_expected[device_id] = new
+            self.light_switch_settings[device_id] = new
+            self.async_set_updated_data({"spaces": self.spaces, "devices": self.devices})
+            return
+        self._raise_for_hub_answer(answer)
+
+    async def async_set_wire_input_always_active(self, device_id: str, *, enable: bool) -> None:
+        """Set "Always active" on a MultiTransmitter wired input, like the app (#689).
+
+        One HTS frame per call. The state is not touched here: the device
+        stream reports the change, as it does after a change made in the app.
+        """
+        device = self.devices.get(device_id)
+        hts_client = self._hts_client
+        if device is None or hts_client is None or not hts_client.is_connected:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="command_failed",
+                translation_placeholders={"reason": "hub connection (HTS) not active"},
+            )
+        try:
+            answer = await hts_client.write_device_parameter(
+                device.hub_id,
+                WIRE_INPUT_MT_OBJECT_TYPE,
+                device_id,
+                WIRE_INPUT_MT_ALWAYS_ACTIVE_KEY,
+                b"\x01" if enable else b"\x00",
+            )
+        except HtsConnectionError as exc:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="command_failed",
+                translation_placeholders={"reason": str(exc)},
+            ) from exc
+        _LOGGER.debug(
+            "Wired input %s always_active=%s: hub answered %s",
+            device_id,
+            enable,
+            COMMAND_ANSWERS.get(answer, f"0x{answer:02X}"),
+        )
+        if answer not in (0x01, 0x02, 0x09):
+            self._raise_for_hub_answer(answer)
+
+    @staticmethod
+    def _raise_for_hub_answer(answer: int) -> None:
+        """Turn a hub's refusal of an HTS write into the matching error."""
+        name = COMMAND_ANSWERS.get(answer, f"0x{answer:02X}")
+        key = {
+            0x03: "command_not_performed",
+            0x05: "command_permission_denied",
+            0x06: "command_unknown",
+            0x07: "command_hub_offline",
+            0x0F: "command_hub_wrong_state",
+            0x11: "command_hub_wrong_state",
+        }.get(answer, "command_failed")
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key=key,
+            translation_placeholders={"reason": name} if key == "command_failed" else None,
         )
 
     def _space_arm_delays(self, space_id: str) -> list[ArmDelays]:
@@ -3467,6 +3897,18 @@ class AjaxCobrandedCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 if carried_readings:
                     carried_reading_count += len(carried_readings)
                     device = dc_replace(device, statuses={**device.statuses, **carried_readings})
+                # A push-driven alert (motion on video devices, DoorProtect Plus
+                # shock or tilt) lives until its own auto-off; the snapshot
+                # never carries it, so it must not end it early (#715).
+                held_alerts = {
+                    key: True
+                    for alert_device, key in self._alert_off_cancels
+                    if alert_device == device.id
+                    and existing.statuses.get(key)
+                    and not device.statuses.get(key)
+                }
+                if held_alerts:
+                    device = dc_replace(device, statuses={**device.statuses, **held_alerts})
                 # Battery is a `Device` field rather than a status, so no status
                 # carry can reach it — and it is the worst-affected reading for
                 # exactly the reason it needs its own line here.
@@ -3823,11 +4265,30 @@ class AjaxCobrandedCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     def fire_push_event(self, space_id: str, event_type: str, data: dict[str, Any]) -> None:
         """Dispatch a push event to the corresponding event entity."""
+        # One context for the event and for the panel change it explains, so
+        # the panel's activity names this event as its cause (#659).
+        context = Context()
+        if event_type in _KEYPAD_ATTRIBUTED_EVENT_TYPES:
+            space = self.spaces.get(space_id)
+            keypad = self._recent_keypad(space.hub_id) if space is not None else None
+            if keypad is not None:
+                data = {**data, "keypad_id": keypad.id, "keypad_name": keypad.name}
+        is_arm_or_disarm = event_type in SECURITY_STATE_EVENT_TYPES
+        if is_arm_or_disarm:
+            name = data.get("device_name")
+            if name:
+                self.last_actors[space_id] = Actor(event_type, str(name), time.monotonic(), context)
+            else:
+                self.last_actors.pop(space_id, None)
         entity = self._event_entities.get(space_id)
         if entity is not None:
-            entity.handle_event(event_type, data)
+            entity.handle_event(event_type, data, context)
         else:
             _LOGGER.debug("No event entity for space %s", space_id)
+        # After the event is fired: the activity only links a change to an
+        # event that was recorded before it.
+        if is_arm_or_disarm:
+            self.async_update_listeners()
 
     def register_device_event_entity(self, device_id: str, entity: object) -> None:
         """Register a per-device doorbell event entity (#173)."""
@@ -3851,10 +4312,18 @@ class AjaxCobrandedCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         Video doorbells (and other video-edge devices) only report motion over
         FCM — never in the gRPC snapshot — so their `motion` binary_sensor
-        stayed `off` forever. This sets `motion_detected=True` immediately,
-        records the detection time, and schedules an auto-off after
-        `MOTION_PUSH_AUTO_OFF_SECONDS` so the sensor self-clears like a PIR
-        detector. No-ops for unknown devices. (#173)
+        stayed `off` forever. (#173)
+        """
+        self.apply_push_device_alert(device_id, "motion_detected")
+
+    def apply_push_device_alert(self, device_id: str, key: str) -> None:
+        """Turn a momentary status on from a push, and off again by itself.
+
+        Sets `key` immediately and schedules an auto-off after
+        `MOTION_PUSH_AUTO_OFF_SECONDS`, so the binary sensor self-clears like a
+        PIR detector: motion on video devices (#173), a DoorProtect Plus shock
+        or tilt (#715), none of which any device status carries. A motion push
+        also records the detection time. No-ops for unknown devices.
         """
         import time  # noqa: PLC0415
         from dataclasses import replace as dc_replace  # noqa: PLC0415
@@ -3865,35 +4334,40 @@ class AjaxCobrandedCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if device is None:
             return
         new_statuses = dict(device.statuses)
-        new_statuses["motion_detected"] = True
-        new_statuses["motion_detected_at"] = int(time.time())
+        new_statuses[key] = True
+        if key == "motion_detected":
+            new_statuses["motion_detected_at"] = int(time.time())
         self.devices[device_id] = dc_replace(device, statuses=new_statuses)
         self.async_set_updated_data({"spaces": self.spaces, "devices": self.devices})
 
         # Re-trigger extends the window: cancel a pending auto-off first.
-        cancel = self._motion_off_cancels.pop(device_id, None)
+        cancel = self._alert_off_cancels.pop((device_id, key), None)
         if cancel is not None:
             cancel()
         # The action MUST be a HA `@callback`: async_call_later classifies a
         # plain sync function as an executor job and runs it in a worker thread,
-        # where `_clear_device_motion`'s `async_set_updated_data` would write
+        # where `_clear_device_alert`'s `async_set_updated_data` would write
         # entity state off-loop (the RuntimeError storm in #173 on beta.8).
-        self._motion_off_cancels[device_id] = async_call_later(
+        self._alert_off_cancels[(device_id, key)] = async_call_later(
             self.hass,
             MOTION_PUSH_AUTO_OFF_SECONDS,
-            callback(lambda _now: self._clear_device_motion(device_id)),
+            callback(lambda _now: self._clear_device_alert(device_id, key)),
         )
 
     def _clear_device_motion(self, device_id: str) -> None:
         """Reset a device's `motion_detected` status to off (auto-off). (#173)"""
+        self._clear_device_alert(device_id, "motion_detected")
+
+    def _clear_device_alert(self, device_id: str, key: str) -> None:
+        """Reset a push-driven status to off (auto-off)."""
         from dataclasses import replace as dc_replace  # noqa: PLC0415
 
-        self._motion_off_cancels.pop(device_id, None)
+        self._alert_off_cancels.pop((device_id, key), None)
         device = self.devices.get(device_id)
-        if device is None or not device.statuses.get("motion_detected"):
+        if device is None or not device.statuses.get(key):
             return
         new_statuses = dict(device.statuses)
-        new_statuses["motion_detected"] = False
+        new_statuses[key] = False
         self.devices[device_id] = dc_replace(device, statuses=new_statuses)
         self.async_set_updated_data({"spaces": self.spaces, "devices": self.devices})
 
@@ -3968,6 +4442,13 @@ class AjaxCobrandedCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         # Cancel any pending security-event re-read (#270)
         self._security_refresh_debouncer.async_shutdown()
+
+        if self._commands_only:
+            if self._primary_unsub is not None:
+                self._primary_unsub()
+                self._primary_unsub = None
+            await self._client.close()
+            return
 
         # Do not leave delayed alarm-media imports alive after an integration
         # reload. Their client/session belongs to this coordinator instance.

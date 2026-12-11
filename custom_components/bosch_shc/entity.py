@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from functools import partial
 from typing import Any
 
 from boschshcpy.device import SHCDevice
@@ -208,7 +209,9 @@ class SHCEntity(Entity):  # type: ignore[misc]
 
         for service in self._device.device_services:
             service.subscribe_callback(self, on_state_changed)
+            self.async_on_remove(partial(service.unsubscribe_callback, self))
         self._device.subscribe_callback(self, update_entity_information)
+        self.async_on_remove(partial(self._device.unsubscribe_callback, self))
 
     async def async_will_remove_from_hass(self) -> None:
         """Unsubscribe from SHC events."""
@@ -230,11 +233,11 @@ class SHCEntity(Entity):  # type: ignore[misc]
     @property
     def device_info(self) -> DeviceInfo:
         """Return the device info."""
-        info = DeviceInfo(
-            identifiers={(DOMAIN, self._device.id)},
-            manufacturer=self._device.manufacturer,
-            model=self._device.device_model,
-        )
+        info: dict[str, Any] = {
+            "identifiers": {(DOMAIN, self._device.id)},
+            "manufacturer": self._device.manufacturer,
+            "model": self._device.device_model,
+        }
         # boschshcpy may render the hub identifier and a device's
         # root_device_id differently, so the lookup can miss; link only
         # when it resolves instead of raising out of setup (matches
@@ -259,7 +262,7 @@ class SHCEntity(Entity):  # type: ignore[misc]
             info["translation_key"] = "energy_manager"
         else:
             info["name"] = self.device_name
-        return info
+        return DeviceInfo(**info)  # type: ignore[typeddict-item]
 
     @property
     def available(self) -> bool:

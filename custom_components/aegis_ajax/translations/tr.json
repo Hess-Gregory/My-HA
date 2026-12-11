@@ -7,12 +7,18 @@
                 "data": {
                     "email": "E-posta",
                     "password": "Parola",
-                    "app_label": "Uygulama etiketi (co-branded uygulama adı)"
+                    "app_label": "Uygulama etiketi (co-branded uygulama adı)",
+                    "account_role": "Hesap rolü",
+                    "primary_entry_id": "Birincil Aegis hesabı",
+                    "account_label": "Komut hesabı etiketi"
                 },
                 "data_description": {
                     "email": "Ajax uygulamasına giriş yaptığınız e-posta.",
                     "password": "Ajax hesabınızın şifresi. Home Assistant yalnızca bir hash saklar.",
-                    "app_label": "Hesabınızın ait olduğu uygulama: Ajax veya co-branded bir uygulama. Emin değilseniz README'ye bakın."
+                    "app_label": "Hesabınızın ait olduğu uygulama: Ajax veya co-branded bir uygulama. Emin değilseniz README'ye bakın.",
+                    "account_role": "Normal birincil hesabı koruyun veya durumu seçilen birincil hesapla paylaşan yalnızca komut hesabı ekleyin.",
+                    "primary_entry_id": "Bu hesabın kontrol edebileceği paylaşılan alanlara sahip mevcut birincil Aegis hesabını seçin.",
+                    "account_label": "Ek alarm panelinde gösterilecek kısa etiket."
                 }
             },
             "2fa": {
@@ -37,7 +43,7 @@
             },
             "reconfigure": {
                 "title": "Aegis for Ajax — Yeniden yapılandır",
-                "description": "Hesap kimlik bilgilerinizi güncelleyin.",
+                "description": "Hesap kimlik bilgilerinizi güncelleyin. Ardından bu kaydın hangi alanları içereceğini değiştirebilirsiniz.",
                 "data": {
                     "email": "E-posta",
                     "password": "Şifre",
@@ -84,15 +90,19 @@
             "invalid_auth": "Geçersiz e-posta veya parola.",
             "invalid_totp": "Geçersiz TOTP kodu. Lütfen tekrar deneyin.",
             "cannot_connect": "Ajax sunucularına bağlanılamıyor.",
-            "client_rejected": "Ajax, Aegis for Ajax'ın bu sürümünü reddediyor. Entegrasyonu HACS'ten güncelleyin, Home Assistant'ı yeniden başlatın ve tekrar deneyin.",
-            "unknown": "Beklenmeyen bir hata oluştu."
+            "client_rejected": "Ajax, Aegis for Ajax'ın bu sürümünü reddediyor. Entegrasyonu güncelleyin, Home Assistant'ı yeniden başlatın ve tekrar deneyin.",
+            "unknown": "Beklenmeyen bir hata oluştu.",
+            "primary_account_required": "Mevcut birincil Aegis hesabını seçin.",
+            "account_label_required": "Bu komut hesabı için bir etiket girin.",
+            "spaces_must_match_primary": "Yalnızca birincil hesaptaki alanları seçin.",
+            "spaces_used_by_commands_account": "Bir komut hesabı, kaldırdığınız bir alanı kullanıyor. Önce o alanı komut hesabından kaldırın. Bu, o hesabın tek alanıysa hesabı silin."
         },
         "abort": {
             "already_configured": "Bu hesap zaten yapılandırılmış.",
             "account_locked": "Hesap kilitlendi. Lütfen daha sonra tekrar deneyin.",
             "reauth_successful": "Yeniden doğrulama başarılı.",
             "already_in_progress": "Yapılandırma zaten devam ediyor. Mevcut akışı tamamlayın veya iptal edin.",
-            "reconfigure_successful": "Kimlik bilgileri başarıyla güncellendi.",
+            "reconfigure_successful": "Değişiklikler kaydedildi.",
             "cannot_connect": "Ajax sunucularına bağlanılamıyor."
         }
     },
@@ -108,6 +118,7 @@
                     "cloud_video": "Video kameralar için bulut üzerinden canlı izleme (deneysel)",
                     "use_pin_code": "Kurma/devre dışı bırakma için PIN kodu gerektir",
                     "pin_code": "PIN kodu",
+                    "arm_requires_pin": "Kurmak için de PIN kodu gerektir",
                     "fcm_project_id": "FCM Proje Kimliği (anlık bildirimler için)",
                     "fcm_app_id": "FCM Uygulama Kimliği",
                     "fcm_api_key": "FCM API Anahtarı",
@@ -124,6 +135,7 @@
                 "data_description": {
                     "bypass_switches": "Atlama anahtarları, kurma öncesinde bir cihazı devre dışı bırakmanı sağlar. 'Otomatik' bunları yalnızca Ajax hesabının cihazları devre dışı bırakma izni varsa oluşturur.",
                     "expose_arm_home": "Alarm paneline bir Evde Devreye Alma modu ekler. Gece modunu yansıtır ve esas olarak Amazon Alexa veya Nabu Casa Cloud için gereklidir. Bunları kullanmıyorsanız yinelenen düğmeyi gizlemek için kapatın.",
+                    "arm_requires_pin": "Kapalı: kurma tek dokunuşla yapılır, PIN yalnızca devre dışı bırakırken sorulur. Yalnızca PIN kodu seçeneği açıkken geçerlidir.",
                     "delay_panel_states": "Açıkken alarm paneli, hub bir dedektörün \"Çıkarken gecikme\" süresini işletirken \"arming\", bir \"Girerken gecikme\" sürerken \"pending\" gösterir; ikisi de bizim bir zamanlayıcımıza değil hub'ın kendi sinyallerine dayanır. Gecikmesi olmayan dedektörler (anlık alarm) \"arming\" sırasında zaten etkindir. \"armed_away\" bekleyen otomasyonlar çıkış gecikmesi tamamlandığında tetiklenir. Hub'ın ham durumu \"hub_state\" özniteliğinde kalır.",
                     "cloud_video": "Her Ajax video kamerası için, uygulamanın evden uzaktayken yaptığı gibi Ajax bulutu üzerinden aktarılan bir canlı izleme kamerası ekler; bu yüzden Home Assistant kameranın ağında olmadığında da çalışır. Deneysel: henüz her kamerada çalışmayabilir. Her izleme bir video oturumu açar; kimse izlemezken hiçbir şey çalışmaz.",
                     "disable_push_warning": "Bilerek push olmadan çalışıyorsanız etkinleştirin. Yinelenen \"FCM yapılandırılmadı\" hatırlatmasını ve Onarım kartını gizler. Gerçek zamanlı olaylar (kapı zili, kurma/devre dışı bırakma, alarm, hareket) FCM'yi yapılandırana kadar Home Assistant'a ulaşmaz.",
@@ -153,6 +165,10 @@
                 "entity_id": {
                     "name": "Varlık",
                     "description": "Zorla kurulacak alarm paneli. Belirtilmezse tüm paneller kurulur."
+                },
+                "code": {
+                    "name": "Alarm PIN kodu",
+                    "description": "Etkinleştirilmişse Aegis seçeneklerindeki PIN. Geçiş sürecinde isteğe bağlıdır: eksik veya geçersiz kod yalnızca bir onarım uyarısı oluşturur."
                 }
             }
         },
@@ -163,6 +179,10 @@
                 "entity_id": {
                     "name": "Varlık",
                     "description": "Zorla kurulacak alarm paneli. Belirtilmezse tüm paneller kurulur."
+                },
+                "code": {
+                    "name": "Alarm PIN kodu",
+                    "description": "Etkinleştirilmişse Aegis seçeneklerindeki PIN. Geçiş sürecinde isteğe bağlıdır: eksik veya geçersiz kod yalnızca bir onarım uyarısı oluşturur."
                 }
             }
         },
@@ -170,6 +190,10 @@
             "name": "Gece modunu devre dışı bırak",
             "description": "Bağımsız olarak (dışarıda modu) kurulu grupları kurulu bırakarak gece modundan çıkar. Tam devre dışı bırakmanın aksine yalnızca gece modu gruplarını devre dışı bırakır — Ajax'ın yerel \"gece modunu devre dışı bırak\" işlemi.",
             "fields": {
+                "code": {
+                    "name": "Alarm PIN kodu",
+                    "description": "Aegis seçeneklerindeki PIN. PIN açıkken zorunludur: eksik veya yanlış kod, normal devre dışı bırakmada olduğu gibi reddedilir."
+                },
                 "entity_id": {
                     "name": "Varlık",
                     "description": "Gece modundan çıkarılacak alanın alarm paneli varlığı. Belirtilmezse tüm panellere uygulanır."
@@ -267,6 +291,16 @@
                     "description": "Birden fazla Aegis hesabı yapılandırıldığında gereklidir."
                 }
             }
+        },
+        "deactivate_device": {
+            "name": "Cihazı devre dışı bırak",
+            "description": "Bir cihazı, \"Atlama\" anahtarı gibi alarmın dışına alır; süresini seçebilirsiniz: biri yeniden etkinleştirene kadar ya da yalnızca alarm bir sonraki kez kapatılana kadar.",
+            "fields": {
+                "mode": {
+                    "name": "Mod",
+                    "description": "\"Bir kez\" alarm bir sonraki kez kapatılana kadar sürer, sonra cihaz kendiliğinden geri döner. \"Kalıcı\" ise anahtar açıldığında yaptığı şeydir."
+                }
+            }
         }
     },
     "issues": {
@@ -288,7 +322,7 @@
         },
         "client_rejected": {
             "title": "Ajax, Aegis for Ajax'ın bu sürümünü reddediyor",
-            "description": "Ajax sunucuları entegrasyonun bu sürümünden gelen istekleri kabul etmeyi bıraktı, bu yüzden oturum açamıyor, durumları güncelleyemiyor ve komut gönderemiyor. Hesabınız ve kimlik bilgileriniz sorunsuz. Aegis for Ajax'ı HACS'ten en son sürüme güncelleyin ve Home Assistant'ı yeniden başlatın. Bu onarım, Ajax entegrasyonu yeniden kabul ettiğinde kendiliğinden kaybolur."
+            "description": "Ajax sunucuları entegrasyonun bu sürümünden gelen istekleri kabul etmeyi bıraktı, bu yüzden oturum açamıyor, durumları güncelleyemiyor ve komut gönderemiyor. Hesabınız ve kimlik bilgileriniz sorunsuz. Aegis for Ajax'ı en son sürüme güncelleyin ve Home Assistant'ı yeniden başlatın. Bu onarım, Ajax entegrasyonu yeniden kabul ettiğinde kendiliğinden kaybolur."
         },
         "fcm_credentials_invalid": {
             "title": "Push bildirimleri devre disi - FCM kimlik bilgileri reddedildi",
@@ -357,6 +391,14 @@
         "pin_code_update": {
             "title": "Alarm PIN'ini yeniden ayarlayın",
             "description": "Bu hesabın alarm PIN'i eski bir biçimde kayıtlı. Güncellemek için entegrasyon seçeneklerini açıp PIN'i yeniden girin. Bu arada çalışmaya devam eder."
+        },
+        "service_target_required": {
+            "title": "{service} için bir hedef ekleyin",
+            "description": "{service}, entity_id olmadan çağrıldı ve yapılandırılmış tüm alanlar için çalışmaya devam ediyor. 2.0.0 sürümü, açık bir alarm paneli entity_id değeri gerektirecek. Bu hizmeti kullanan tüm otomasyonları veya betikleri güncelleyin, ardından bu bildirimi kapatın."
+        },
+        "service_pin_required": {
+            "title": "{service} için yapılandırılmış PIN kodunu sağlayın",
+            "description": "{service}, {entry_title} hesap kaydı için geçerli bir PIN olmadan çağrıldı. Bu geçiş sürecinde çağrı çalışmaya devam eder. 2.0.0 sürümü, Aegis seçeneklerinde etkinleştirilmişse PIN gerektirecek. Etkilenen tüm otomasyonlarda veya betiklerde code alanına tırnak içinde bir metin olarak girin, ardından bu bildirimi kapatın."
         }
     },
     "entity": {
@@ -382,6 +424,7 @@
                         "state": {
                             "alarm": "Alarm",
                             "arm": "Kuruldu",
+                            "arm_failed": "Kurma başarısız",
                             "arm_night": "Gece modu etkin",
                             "battery_low": "Düşük pil",
                             "co_alarm": "CO alarmı",
@@ -396,7 +439,9 @@
                             "malfunction": "Arıza",
                             "motion": "Hareket",
                             "panic": "Panik",
-                            "tamper": "Müdahale"
+                            "tamper": "Müdahale",
+                            "tilt": "Eğilme",
+                            "vibration": "Titreşim"
                         }
                     }
                 }
@@ -420,6 +465,16 @@
                         }
                     }
                 }
+            },
+            "keypad_access": {
+                "name": "Erişim",
+                "state_attributes": {
+                    "event_type": {
+                        "state": {
+                            "access": "Kart veya kod"
+                        }
+                    }
+                }
             }
         },
         "binary_sensor": {
@@ -430,10 +485,10 @@
                 "name": "Hücresel ağ bağlı"
             },
             "lid": {
-                "name": "Kapak açık"
+                "name": "Kapak kurcalama"
             },
             "ext_contact": {
-                "name": "Harici kontak açık"
+                "name": "Harici kontak arızası"
             },
             "ext_alert": {
                 "name": "Harici kontak alarmı"
@@ -500,6 +555,9 @@
             },
             "siren_on_any_tamper": {
                 "name": "Kurcalamada siren"
+            },
+            "restore_required": {
+                "name": "Geri yükleme gerekli"
             }
         },
         "sensor": {
@@ -580,8 +638,14 @@
             "night_mode_arm": {
                 "name": "Gece modunda kur"
             },
+            "always_active": {
+                "name": "Her zaman aktif"
+            },
             "chime": {
                 "name": "Zil sesi"
+            },
+            "light_switch_buttons_locked": {
+                "name": "Düğmeleri kilitle"
             }
         },
         "number": {
@@ -614,6 +678,19 @@
             }
         },
         "alarm_control_panel": {
+            "space": {
+                "state_attributes": {
+                    "hub_state": {
+                        "name": "Hub'a göre durum"
+                    },
+                    "exit_delay_seconds": {
+                        "name": "Çıkış gecikmesi"
+                    },
+                    "delay_ends_at": {
+                        "name": "Devam eden gecikmenin bitişi"
+                    }
+                }
+            },
             "group": {
                 "name": "Grup {group_id}"
             }
@@ -710,14 +787,21 @@
         "invalid_alarm_code": {
             "message": "Geçersiz alarm kodu"
         },
+        "alarm_code_locked": {
+            "message": "Çok fazla yanlış alarm kodu girildi. {minutes} dk bekleyin ve tekrar deneyin."
+        },
         "not_loaded": {
             "message": "Yüklü bir Aegis for Ajax hesabı yok. Cihazlar ve hizmetler sayfasından entegrasyonu kontrol edin."
+        },
+        "deactivate_needs_bypass_switch": {
+            "message": "{entity_id} bir \"Atlama\" anahtarı değil. Cihazın \"Atlama\" anahtarını seçin."
         }
     },
     "device_automation": {
         "trigger_type": {
             "alarm": "Alarm",
             "arm": "Kuruldu",
+            "arm_failed": "Kurma başarısız",
             "arm_night": "Gece modu etkin",
             "battery_low": "Düşük pil",
             "co_alarm": "CO alarmı",
@@ -732,7 +816,9 @@
             "malfunction": "Arıza",
             "motion": "Hareket",
             "panic": "Panik",
-            "tamper": "Müdahale"
+            "tamper": "Müdahale",
+            "tilt": "Eğilme",
+            "vibration": "Titreşim"
         }
     },
     "selector": {
@@ -747,6 +833,7 @@
             "options": {
                 "alarm": "Alarm",
                 "arm": "Kuruldu",
+                "arm_failed": "Kurma başarısız",
                 "arm_night": "Gece modu etkin",
                 "battery_low": "Düşük pil",
                 "co_alarm": "CO alarmı",
@@ -761,7 +848,15 @@
                 "malfunction": "Arıza",
                 "motion": "Hareket",
                 "panic": "Panik",
-                "tamper": "Müdahale"
+                "tamper": "Müdahale",
+                "tilt": "Eğilme",
+                "vibration": "Titreşim"
+            }
+        },
+        "deactivate_mode": {
+            "options": {
+                "permanently": "Kalıcı",
+                "once": "Bir kez, alarm bir sonraki kez kapatılana kadar"
             }
         }
     },

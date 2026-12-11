@@ -7,12 +7,18 @@
                 "data": {
                     "email": "Correu electronic",
                     "password": "Contrasenya",
-                    "app_label": "Etiqueta d'app (nom de l'app co-branded)"
+                    "app_label": "Etiqueta d'app (nom de l'app co-branded)",
+                    "account_role": "Rol del compte",
+                    "primary_entry_id": "Compte Aegis principal",
+                    "account_label": "Etiqueta del compte de comandes"
                 },
                 "data_description": {
                     "email": "El correu amb què entres a l'app d'Ajax.",
                     "password": "La contrasenya del teu compte d'Ajax. Home Assistant només en desa un hash.",
-                    "app_label": "L'app a la qual pertany el teu compte: Ajax o una app co-branded. Consulta el README si no n'estàs segur."
+                    "app_label": "L'app a la qual pertany el teu compte: Ajax o una app co-branded. Consulta el README si no n'estàs segur.",
+                    "account_role": "Mantén el compte principal o afegeix un compte que només pugui enviar ordres i comparteixi l’estat amb un compte principal.",
+                    "primary_entry_id": "Selecciona el compte Aegis principal existent amb els espais compartits que aquest compte podrà controlar.",
+                    "account_label": "Etiqueta curta que es mostrarà al tauler d’alarma addicional."
                 }
             },
             "2fa": {
@@ -37,7 +43,7 @@
             },
             "reconfigure": {
                 "title": "Reconfigurar Aegis for Ajax",
-                "description": "Actualitza les credencials del compte.",
+                "description": "Actualitza les credencials del compte. Després pots canviar quins espais inclou aquesta entrada.",
                 "data": {
                     "email": "Correu electrònic",
                     "password": "Contrasenya",
@@ -84,15 +90,19 @@
             "invalid_auth": "Correu o contrasenya incorrectes.",
             "invalid_totp": "Codi TOTP incorrecte. Torna-ho a provar.",
             "cannot_connect": "No es pot connectar als servidors d'Ajax.",
-            "client_rejected": "Ajax està rebutjant aquesta versió d'Aegis for Ajax. Actualitza la integració a HACS, reinicia Home Assistant i torna-ho a provar.",
-            "unknown": "S'ha produit un error inesperat."
+            "client_rejected": "Ajax està rebutjant aquesta versió d'Aegis for Ajax. Actualitza la integració, reinicia Home Assistant i torna-ho a provar.",
+            "unknown": "S'ha produit un error inesperat.",
+            "primary_account_required": "Selecciona un compte Aegis principal existent.",
+            "account_label_required": "Introdueix una etiqueta per a aquest compte de comandes.",
+            "spaces_must_match_primary": "Selecciona només espais del compte principal.",
+            "spaces_used_by_commands_account": "Un compte de comandes fa servir un espai que has tret. Treu primer aquest espai del compte de comandes. Si és l'únic espai d'aquell compte, elimina el compte."
         },
         "abort": {
             "already_configured": "Aquest compte ja esta configurat.",
             "account_locked": "Compte bloquejat. Torna-ho a provar mes tard.",
             "reauth_successful": "Reautenticacio correcta.",
             "already_in_progress": "La configuració ja està en curs. Completeu o cancel·leu el flux existent.",
-            "reconfigure_successful": "Credencials actualitzades correctament.",
+            "reconfigure_successful": "Canvis desats.",
             "cannot_connect": "No es pot connectar als servidors d'Ajax."
         }
     },
@@ -108,6 +118,7 @@
                     "cloud_video": "Visualització en directe pel núvol per a càmeres de vídeo (experimental)",
                     "use_pin_code": "Requerir codi PIN per armar/desarmar",
                     "pin_code": "Codi PIN",
+                    "arm_requires_pin": "Requerir també el PIN per armar",
                     "fcm_project_id": "ID de projecte FCM (per a notificacions push)",
                     "fcm_app_id": "ID d'app FCM",
                     "fcm_api_key": "Clau d'API FCM",
@@ -124,6 +135,7 @@
                 "data_description": {
                     "bypass_switches": "Els switches de bypass permeten desactivar un dispositiu abans d'armar. 'Auto' només els crea si el teu compte d'Ajax té permís per desactivar dispositius.",
                     "expose_arm_home": "Afegeix un mode Arma a casa al tauler d'alarma. Replica el mode Nit i només cal per a Amazon Alexa o Nabu Casa Cloud. Desactiva'l per amagar el botó duplicat si no els fas servir.",
+                    "arm_requires_pin": "Desactivat: s'arma amb un toc i el PIN només es demana per desarmar. Només s'aplica si l'opció de codi PIN està activada.",
                     "delay_panel_states": "Quan és actiu, el panell d'alarma mostra \"arming\" mentre el hub executa el \"Retard en sortir\" d'un detector i \"pending\" mentre corre un \"Retard en entrar\", tots dos a partir dels senyals del mateix hub, no d'un temporitzador nostre. Els detectors sense retard (alarma instantània) ja estan actius durant \"arming\". Les automatitzacions que esperen \"armed_away\" es dispararan quan acabi el retard de sortida. L'estat brut del hub es manté a l'atribut \"hub_state\".",
                     "cloud_video": "Afegeix una càmera de visualització en directe per a cada càmera de vídeo Ajax, transmesa a través del núvol d'Ajax com fa l'app fora de casa, de manera que també funciona quan Home Assistant no és a la xarxa de la càmera. Experimental: potser encara no funciona amb totes les càmeres. Cada visualització obre una sessió de vídeo; no s'executa res mentre ningú no mira.",
                     "disable_push_warning": "Activa'l si funciones expressament sense push. Amaga el recordatori recurrent \"FCM no configurat\" i la targeta de reparació. Els esdeveniments en temps real (timbre, armar/desarmar, alarma, moviment) continuaran sense arribar a Home Assistant fins que configuris FCM.",
@@ -153,6 +165,10 @@
                 "entity_id": {
                     "name": "Entitat",
                     "description": "Panell d'alarma per armar forçat. Si s'omet, arma tots els panells."
+                },
+                "code": {
+                    "name": "PIN de l’alarma",
+                    "description": "PIN de les opcions d’Aegis, si està activat. Opcional durant la transició: un codi absent o no vàlid només genera un avís de reparació."
                 }
             }
         },
@@ -163,6 +179,10 @@
                 "entity_id": {
                     "name": "Entitat",
                     "description": "Panell d'alarma per armar nocturn forçat. Si s'omet, arma tots els panells."
+                },
+                "code": {
+                    "name": "PIN de l’alarma",
+                    "description": "PIN de les opcions d’Aegis, si està activat. Opcional durant la transició: un codi absent o no vàlid només genera un avís de reparació."
                 }
             }
         },
@@ -170,6 +190,10 @@
             "name": "Desarmar mode nit",
             "description": "Surt del mode nit deixant armats els grups armats de manera independent (mode absent). A diferència d'un desarmat total, només desactiva els grups en mode nit: l'operació nativa d'Ajax \"desarmar mode nit\".",
             "fields": {
+                "code": {
+                    "name": "PIN de l’alarma",
+                    "description": "PIN de les opcions d’Aegis. Obligatori si el PIN està activat: un codi absent o incorrecte es rebutja, com en una desactivació normal."
+                },
                 "entity_id": {
                     "name": "Entitat",
                     "description": "Entitat del panell d'alarma de l'espai que es desarmarà del mode nit. Si s'omet, s'aplica a tots els panells."
@@ -267,6 +291,16 @@
                     "description": "Obligatori quan hi ha més d'un compte d'Aegis configurat."
                 }
             }
+        },
+        "deactivate_device": {
+            "name": "Desactiva el dispositiu",
+            "description": "Treu un dispositiu de l'alarma, com el seu interruptor Bypass, triant quant dura: fins que algú el reactivi o només fins al pròxim desarmament.",
+            "fields": {
+                "mode": {
+                    "name": "Mode",
+                    "description": "«Una vegada» dura fins al pròxim desarmament i després el dispositiu torna sol. «Permanent» és el que fa l'interruptor en encendre'l."
+                }
+            }
         }
     },
     "issues": {
@@ -288,7 +322,7 @@
         },
         "client_rejected": {
             "title": "Ajax està rebutjant aquesta versió d'Aegis for Ajax",
-            "description": "Els servidors d'Ajax han deixat d'acceptar peticions d'aquesta versió de la integració, així que no pot iniciar sessió, actualitzar estats ni enviar ordres. El teu compte i les teves credencials estan bé. Actualitza Aegis for Ajax a HACS a la darrera versió i reinicia Home Assistant. Aquest avís desapareix sol quan Ajax torni a acceptar la integració."
+            "description": "Els servidors d'Ajax han deixat d'acceptar peticions d'aquesta versió de la integració, així que no pot iniciar sessió, actualitzar estats ni enviar ordres. El teu compte i les teves credencials estan bé. Actualitza Aegis for Ajax a la darrera versió i reinicia Home Assistant. Aquest avís desapareix sol quan Ajax torni a acceptar la integració."
         },
         "fcm_credentials_invalid": {
             "title": "Notificacions push desactivades: credencials FCM rebutjades",
@@ -357,6 +391,14 @@
         "pin_code_update": {
             "title": "Torna a posar el PIN de l'alarma",
             "description": "El PIN de l'alarma d'aquest compte està desat en un format antic. Obre les opcions de la integració i torna a introduir el PIN per actualitzar-lo. Mentrestant continua funcionant."
+        },
+        "service_target_required": {
+            "title": "Afegiu un destí a {service}",
+            "description": "S’ha cridat {service} sense entity_id i encara s’executa per a tots els espais configurats. La versió 2.0.0 requerirà un entity_id explícit del tauler d’alarma. Actualitzeu totes les automatitzacions o scripts que utilitzen aquest servei i després descarteu aquest avís."
+        },
+        "service_pin_required": {
+            "title": "Proporcioneu el PIN configurat a {service}",
+            "description": "S’ha cridat {service} sense un PIN vàlid per a l’entrada de compte {entry_title}. La crida encara s’executa durant aquesta transició. La versió 2.0.0 requerirà el PIN si està activat a les opcions d’Aegis. Indiqueu-lo com a cadena entre cometes a code en totes les automatitzacions o scripts afectats i després descarteu aquest avís."
         }
     },
     "entity": {
@@ -382,6 +424,7 @@
                         "state": {
                             "alarm": "Alarma",
                             "arm": "Armat",
+                            "arm_failed": "Armat fallit",
                             "arm_night": "Armat nocturn",
                             "battery_low": "Bateria baixa",
                             "co_alarm": "Alarma CO",
@@ -396,7 +439,9 @@
                             "malfunction": "Avaria",
                             "motion": "Moviment",
                             "panic": "Panic",
-                            "tamper": "Manipulacio"
+                            "tamper": "Manipulacio",
+                            "tilt": "Inclinació",
+                            "vibration": "Vibració"
                         }
                     }
                 }
@@ -420,6 +465,16 @@
                         }
                     }
                 }
+            },
+            "keypad_access": {
+                "name": "Accés",
+                "state_attributes": {
+                    "event_type": {
+                        "state": {
+                            "access": "Passi o codi"
+                        }
+                    }
+                }
             }
         },
         "binary_sensor": {
@@ -430,10 +485,10 @@
                 "name": "Mobil connectat"
             },
             "lid": {
-                "name": "Tapa oberta"
+                "name": "Manipulació de tapa"
             },
             "ext_contact": {
-                "name": "Contacte extern trencat"
+                "name": "Avaria del contacte extern"
             },
             "ext_alert": {
                 "name": "Alerta contacte extern"
@@ -500,6 +555,9 @@
             },
             "siren_on_any_tamper": {
                 "name": "Sirena amb manipulació"
+            },
+            "restore_required": {
+                "name": "Restauració pendent"
             }
         },
         "sensor": {
@@ -580,8 +638,14 @@
             "night_mode_arm": {
                 "name": "Armar en mode nit"
             },
+            "always_active": {
+                "name": "Sempre actiu"
+            },
             "chime": {
                 "name": "Timbre"
+            },
+            "light_switch_buttons_locked": {
+                "name": "Bloqueja els botons"
             }
         },
         "number": {
@@ -614,6 +678,19 @@
             }
         },
         "alarm_control_panel": {
+            "space": {
+                "state_attributes": {
+                    "hub_state": {
+                        "name": "Estat segons el hub"
+                    },
+                    "exit_delay_seconds": {
+                        "name": "Retard de sortida"
+                    },
+                    "delay_ends_at": {
+                        "name": "Fi del retard en curs"
+                    }
+                }
+            },
             "group": {
                 "name": "Grup {group_id}"
             }
@@ -710,14 +787,21 @@
         "invalid_alarm_code": {
             "message": "Codi d'alarma incorrecte"
         },
+        "alarm_code_locked": {
+            "message": "Massa codis d'alarma incorrectes. Espera {minutes} min i torna-ho a provar."
+        },
         "not_loaded": {
             "message": "No hi ha cap compte d'Aegis for Ajax carregat. Revisa la integració a la pàgina Dispositius i serveis."
+        },
+        "deactivate_needs_bypass_switch": {
+            "message": "{entity_id} no és un interruptor Bypass. Tria l'interruptor Bypass del dispositiu."
         }
     },
     "device_automation": {
         "trigger_type": {
             "alarm": "Alarma",
             "arm": "Armat",
+            "arm_failed": "Armat fallit",
             "arm_night": "Armat nocturn",
             "battery_low": "Bateria baixa",
             "co_alarm": "Alarma CO",
@@ -732,7 +816,9 @@
             "malfunction": "Avaria",
             "motion": "Moviment",
             "panic": "Panic",
-            "tamper": "Manipulacio"
+            "tamper": "Manipulacio",
+            "tilt": "Inclinació",
+            "vibration": "Vibració"
         }
     },
     "selector": {
@@ -747,6 +833,7 @@
             "options": {
                 "alarm": "Alarma",
                 "arm": "Armat",
+                "arm_failed": "Armat fallit",
                 "arm_night": "Armat nocturn",
                 "battery_low": "Bateria baixa",
                 "co_alarm": "Alarma CO",
@@ -761,7 +848,15 @@
                 "malfunction": "Avaria",
                 "motion": "Moviment",
                 "panic": "Panic",
-                "tamper": "Manipulacio"
+                "tamper": "Manipulacio",
+                "tilt": "Inclinació",
+                "vibration": "Vibració"
+            }
+        },
+        "deactivate_mode": {
+            "options": {
+                "permanently": "Permanent",
+                "once": "Una vegada, fins al pròxim desarmament"
             }
         }
     },

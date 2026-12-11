@@ -120,7 +120,8 @@
               "room_light_groups": "Aktiver rombaserte lysgrupper",
               "automation_rules_as_entities": "Vis Bosch-automatiseringsregler som enheter",
               "temperature_drop_entities": "Aktiver enheter for temperaturfall",
-              "keypad_ha_bridge": "Koble fysiske trykknapper til HA-automatiseringer"
+              "keypad_ha_bridge": "Koble fysiske trykknapper til HA-automatiseringer",
+              "turn_on_manual": "Slå på klima i manuell modus"
             },
             "data_description": {
               "scenarios_as_buttons": "Når PÅ: hvert Bosch SHC-scenario vises også som en knappenhet i Home Assistant (i tillegg til trigger_scenario-tjenesten). Nyttig for dashbordfliser og automatiseringer som utløser scenarier direkte. Standard: av.",
@@ -137,7 +138,8 @@
               "room_light_groups": "Når PÅ: opprettes én samlet `light`-entitet per SHC-rom med 2 eller flere dimbare/fargelys (LEDVANCE, Hue, Light/Shutter Control II-dimmere), som lar deg slå av/på alle lysene i et rom fra én entitet — tilsvarende den romvise styringen oppvarming allerede har via Romklimastyring. Kun av/på, ingen aggregering av lysstyrke/farge. Standard: av (ingen nye entiteter).",
               "automation_rules_as_entities": "Når PÅ: oppretter en bryter (aktiver/deaktiver) og en knapp (utløs manuelt) for hver automatiseringsregel som er konfigurert i Bosch-appen — Boschs egen lokale regelmotor, helt atskilt fra Home Assistants egne automatiseringer. Standard: av (ingen nye enheter).",
               "temperature_drop_entities": "Når PÅ: oppretter en bryter (aktiver/deaktiver) og et tall (fallverdi) for temperaturfall-tjenesten (frostbeskyttelse/åpent vindu) i hvert rom. De fleste installasjoner bruker ikke denne funksjonen. Standard: av (ingen nye enheter).",
-              "keypad_ha_bridge": "Når PÅ: for hver Shutter/Light Control II-enhet med en fysisk frittstående trykknapp, opprettes en liten automatisering direkte på Bosch Smart Home Controller som pulser en virtuell på/av-tilstand når en knapp trykkes. Denne tilstanden vises allerede som en vanlig bryterenhet — bruk på/av-overgangene som utløser i dine egne Home Assistant-automatiseringer. Slår du dette av, fjernes automatiseringene og tilstandene den opprettet. Standard: av (ingen nye enheter, ingenting opprettes på kontrolleren)."
+              "keypad_ha_bridge": "Når PÅ: for hver Shutter/Light Control II-enhet med en fysisk frittstående trykknapp, opprettes en liten automatisering direkte på Bosch Smart Home Controller som pulser en virtuell på/av-tilstand når en knapp trykkes. Denne tilstanden vises allerede som en vanlig bryterenhet — bruk på/av-overgangene som utløser i dine egne Home Assistant-automatiseringer. Slår du dette av, fjernes automatiseringene og tilstandene den opprettet. Standard: av (ingen nye enheter, ingenting opprettes på kontrolleren).",
+              "turn_on_manual": "Når PÅ: «Slå på» på en romklimaregulering starter manuell modus (som modusen Varme) i stedet for automatisk. Kontrolleren melder ikke forrige modus mens rommet er av. Standard: av (automatisk)."
             }
           },
           "presence": {
@@ -390,8 +392,7 @@
         "name": "Aktuatortype",
         "state": {
           "normally_closed": "Normalt lukket",
-          "normally_open": "Normalt åpen",
-          "unsupported": "Ikke støttet"
+          "normally_open": "Normalt åpen"
         }
       },
       "output_mode": {
@@ -400,8 +401,7 @@
           "attached": "Tilkoblet",
           "detached": "Frakoblet ved alle tastetrykk",
           "detached_short_press": "Frakoblet ved kort trykk",
-          "detached_long_press": "Frakoblet ved langt trykk",
-          "unsupported": "Ikke støttet"
+          "detached_long_press": "Frakoblet ved langt trykk"
         }
       },
       "siren_sound_level": {
@@ -613,6 +613,30 @@
           "device_not_initialized": "Enhet ikke initialisert",
           "not_supported": "Ikke støttet",
           "unknown": "Ukjent"
+        }
+      },
+      "dhw_tank_temperature": {
+        "name": "Hot water tank temperature"
+      },
+      "dhw_operation_mode": {
+        "name": "Hot water operating mode",
+        "state": {
+          "off": "Off",
+          "low": "Low",
+          "eco": "Eco",
+          "high": "High",
+          "automatic": "Automatic",
+          "unknown": "Unknown"
+        }
+      },
+      "dhw_temperature_level": {
+        "name": "Hot water temperature level",
+        "state": {
+          "off": "Off",
+          "low": "Low",
+          "high": "High",
+          "eco": "Eco",
+          "unknown": "Unknown"
         }
       }
     },

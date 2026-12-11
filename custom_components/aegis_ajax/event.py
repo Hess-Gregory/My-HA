@@ -15,6 +15,7 @@ from custom_components.aegis_ajax.const import (
     DOMAIN,
     DOORBELL_EVENT_TYPE,
     DOORBELL_RING_EVENT_TYPE,
+    KEYPAD_ACCESS_EVENT_TYPE,
     MANUFACTURER,
 )
 from custom_components.aegis_ajax.coordinator import AjaxCobrandedCoordinator
@@ -23,7 +24,7 @@ from custom_components.aegis_ajax.entity import build_device_info
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
-    from homeassistant.core import HomeAssistant
+    from homeassistant.core import Context, HomeAssistant
     from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 _LOGGER = logging.getLogger(__name__)
@@ -63,13 +64,20 @@ async def async_setup_entry(
         for device_id, device in coordinator.devices.items()
         if capabilities_for(device).is_button_press
     ]
-    async_add_entities([*entities, *doorbell_entities, *button_entities])
+    keypad_entities = [
+        AjaxKeypadAccessEvent(coordinator=coordinator, device_id=device_id)
+        for device_id, device in coordinator.devices.items()
+        if capabilities_for(device).is_access_reader
+    ]
+    async_add_entities([*entities, *doorbell_entities, *button_entities, *keypad_entities])
     for entity in entities:
         coordinator.register_event_entity(entity._space_id, entity)
     for doorbell in doorbell_entities:
         coordinator.register_device_event_entity(doorbell._device_id, doorbell)
     for button in button_entities:
         coordinator.register_button_event_entity(button._device_id, button)
+    for keypad in keypad_entities:
+        coordinator.register_keypad_event_entity(keypad._device_id, keypad)
 
 
 class AjaxSecurityEvent(_AlwaysAvailable, CoordinatorEntity[AjaxCobrandedCoordinator], EventEntity):
@@ -104,21 +112,30 @@ class AjaxSecurityEvent(_AlwaysAvailable, CoordinatorEntity[AjaxCobrandedCoordin
         self.coordinator._event_entities.pop(self._space_id, None)
         await super().async_will_remove_from_hass()
 
-    def handle_event(self, event_type: str, data: dict[str, Any]) -> None:
+    def handle_event(
+        self, event_type: str, data: dict[str, Any], context: Context | None = None
+    ) -> None:
         """Called by coordinator when a push event arrives."""
         if event_type not in ALL_EVENT_TYPES:
             _LOGGER.debug("Ignoring unknown event type: %s", event_type)
             return
-        self._trigger_event(event_type, data)
-        self.async_write_ha_state()
         # Fire bus event for logbook descriptions and device triggers. The
         # identity stamp goes after the payload spread: `data` carries the
         # *source* device (a fob, a sensor), and the device trigger filters
         # on which hub fired (#358) — only this entity knows that.
+        #
+        # Fired before the state is written: the activity view names as the
+        # cause whatever was recorded first under this context, and only the
+        # bus event's logbook entry carries who it was (#659).
         self.hass.bus.async_fire(
             f"{DOMAIN}_event",
             {"event_type": event_type, **data, "hub_id": self._hub_id, "space_id": self._space_id},
+            context=context,
         )
+        if context is not None:
+            self.async_set_context(context)
+        self._trigger_event(event_type, data)
+        self.async_write_ha_state()
         # Optionally surface the event as an HA persistent notification (2.2).
         # The coordinator no-ops when the feature is off or the type isn't in
         # the configured filter. Include this entity's space_id so the notifier
@@ -231,6 +248,51 @@ class AjaxButtonPressEvent(
     def handle_event(self, event_type: str, data: dict[str, Any]) -> None:
         """Called by the coordinator when this Button's press epoch advances."""
         if event_type != BUTTON_PRESS_EVENT_TYPE:
+            return
+        self._trigger_event(event_type, data)
+        self.async_write_ha_state()
+
+
+class AjaxKeypadAccessEvent(
+    _AlwaysAvailable, CoordinatorEntity[AjaxCobrandedCoordinator], EventEntity
+):
+    """Per-keypad event for a pass or code read at a KeyPad Outdoor/TouchScreen (#686).
+
+    Fires on every read, also one that only opens a door and changes nothing on
+    the alarm, for which the hub sends no push at all. Which keypad armed or
+    disarmed is on the security event itself (`keypad_name`).
+    """
+
+    _attr_has_entity_name = True
+    _attr_translation_key = "keypad_access"
+    _attr_event_types = [KEYPAD_ACCESS_EVENT_TYPE]
+
+    def __init__(self, coordinator: AjaxCobrandedCoordinator, device_id: str) -> None:
+        super().__init__(coordinator)
+        self._device_id = device_id
+        self._attr_unique_id = f"aegis_ajax_{device_id}_keypad_access_event"
+        device = coordinator.devices.get(device_id)
+        if device is not None:
+            self._attr_device_info = build_device_info(
+                device, coordinator.rooms, via_device_id=coordinator.hub_registry_id(device.hub_id)
+            )
+        else:
+            self._attr_device_info = DeviceInfo(
+                identifiers={(DOMAIN, device_id)}, manufacturer=MANUFACTURER
+            )
+
+    @property
+    def event_types(self) -> list[str]:
+        return self._attr_event_types
+
+    async def async_will_remove_from_hass(self) -> None:
+        """Unregister from the coordinator when removed."""
+        self.coordinator._keypad_event_entities.pop(self._device_id, None)
+        await super().async_will_remove_from_hass()
+
+    def handle_event(self, event_type: str, data: dict[str, Any]) -> None:
+        """Called by the coordinator when the keypad's read counter moves."""
+        if event_type != KEYPAD_ACCESS_EVENT_TYPE:
             return
         self._trigger_event(event_type, data)
         self.async_write_ha_state()

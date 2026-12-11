@@ -9,10 +9,17 @@ from typing import TYPE_CHECKING, Any
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
+    from homeassistant.core import HomeAssistant
     from homeassistant.helpers.service_info.dhcp import DhcpServiceInfo
 
 import voluptuous as vol
-from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult, OptionsFlow
+from homeassistant.config_entries import (
+    SOURCE_RECONFIGURE,
+    ConfigEntry,
+    ConfigFlow,
+    ConfigFlowResult,
+    OptionsFlow,
+)
 from homeassistant.core import callback
 from homeassistant.helpers.device_registry import format_mac
 from homeassistant.helpers.selector import (
@@ -34,11 +41,16 @@ from custom_components.aegis_ajax.api.session import (
 )
 from custom_components.aegis_ajax.api.spaces import SpacesApi
 from custom_components.aegis_ajax.const import (
+    ACCOUNT_ROLE_COMMANDS_ONLY,
+    ACCOUNT_ROLE_PRIMARY,
     ALL_EVENT_TYPES,
     APPLICATION_LABEL,
     BYPASS_SWITCHES_ALWAYS,
     BYPASS_SWITCHES_AUTO,
     BYPASS_SWITCHES_NEVER,
+    CONF_ACCOUNT_LABEL,
+    CONF_ACCOUNT_ROLE,
+    CONF_ARM_REQUIRES_PIN,
     CONF_AUTO_CREATE_LABELS,
     CONF_BYPASS_SWITCHES,
     CONF_CLOUD_VIDEO,
@@ -50,6 +62,8 @@ from custom_components.aegis_ajax.const import (
     CONF_PERSISTENT_NOTIFICATIONS,
     CONF_PHOTO_MAX_PER_DEVICE,
     CONF_PHOTO_RETENTION_DAYS,
+    CONF_PRIMARY_ENTRY_ID,
+    DEFAULT_ARM_REQUIRES_PIN,
     DEFAULT_AUTO_CREATE_LABELS,
     DEFAULT_BYPASS_SWITCHES,
     DEFAULT_CLOUD_VIDEO,
@@ -70,15 +84,44 @@ from custom_components.aegis_ajax.service_security import hash_pin
 
 _LOGGER = logging.getLogger(__name__)
 
-USER_SCHEMA = vol.Schema(
-    {
-        vol.Required("email"): TextSelector(TextSelectorConfig(type=TextSelectorType.EMAIL)),
-        vol.Required("password"): TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD)),
-        vol.Optional("app_label", default=APPLICATION_LABEL): SelectSelector(
-            SelectSelectorConfig(options=KNOWN_APP_LABELS, custom_value=True, sort=True)
-        ),
-    }
-)
+
+def _user_schema(hass: HomeAssistant) -> vol.Schema:
+    """Build the login form, including optional command-account routing."""
+    primary_options = [
+        SelectOptionDict(value=entry.entry_id, label=str(entry.title))
+        for entry in hass.config_entries.async_entries(DOMAIN)
+        if entry.data.get(CONF_ACCOUNT_ROLE, ACCOUNT_ROLE_PRIMARY) == ACCOUNT_ROLE_PRIMARY
+    ]
+    return vol.Schema(
+        {
+            vol.Required("email"): TextSelector(TextSelectorConfig(type=TextSelectorType.EMAIL)),
+            vol.Required("password"): TextSelector(
+                TextSelectorConfig(type=TextSelectorType.PASSWORD)
+            ),
+            vol.Optional("app_label", default=APPLICATION_LABEL): SelectSelector(
+                SelectSelectorConfig(options=KNOWN_APP_LABELS, custom_value=True, sort=True)
+            ),
+            vol.Optional(CONF_ACCOUNT_ROLE, default=ACCOUNT_ROLE_PRIMARY): SelectSelector(
+                SelectSelectorConfig(
+                    options=[
+                        SelectOptionDict(value=ACCOUNT_ROLE_PRIMARY, label="Primary account"),
+                        SelectOptionDict(
+                            value=ACCOUNT_ROLE_COMMANDS_ONLY,
+                            label="Commands-only account",
+                        ),
+                    ],
+                    sort=False,
+                )
+            ),
+            vol.Optional(CONF_PRIMARY_ENTRY_ID): SelectSelector(
+                SelectSelectorConfig(options=primary_options, sort=True)
+            ),
+            vol.Optional(CONF_ACCOUNT_LABEL): TextSelector(
+                TextSelectorConfig(type=TextSelectorType.TEXT)
+            ),
+        }
+    )
+
 
 TOTP_SCHEMA = vol.Schema(
     {
@@ -99,8 +142,11 @@ def _unexpected_error_key(err: Exception) -> str:
 class AjaxCobrandedConfigFlow(ConfigFlow, domain=DOMAIN):
     """Handle a config flow for Ajax Security."""
 
-    VERSION = 2
-    MINOR_VERSION = 2
+    # v3 marks entries created by the commands-only account flow. Older
+    # releases must refuse those entries instead of loading them as full
+    # accounts and creating duplicate entity IDs during a rollback.
+    VERSION = 3
+    MINOR_VERSION = 0
     DOMAIN = DOMAIN
 
     def __init__(self) -> None:
@@ -113,6 +159,10 @@ class AjaxCobrandedConfigFlow(ConfigFlow, domain=DOMAIN):
         # closed. `AjaxGrpcClient.close()` clears the session, so reading the
         # token off the client afterwards yields nothing.
         self._session_snapshot: dict[str, Any] | None = None
+        self._account_role: str = ACCOUNT_ROLE_PRIMARY
+        self._primary_entry_id: str = ""
+        self._account_label: str = ""
+        self._spaces: list[str] = []
 
     async def async_step_dhcp(self, discovery_info: DhcpServiceInfo) -> ConfigFlowResult:
         """Entry point when an Ajax hub is seen on the local network.
@@ -183,6 +233,24 @@ class AjaxCobrandedConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         errors: dict[str, str] = {}
         if user_input is not None:
+            self._account_role = user_input.get(CONF_ACCOUNT_ROLE, ACCOUNT_ROLE_PRIMARY)
+            self._primary_entry_id = str(user_input.get(CONF_PRIMARY_ENTRY_ID, ""))
+            self._account_label = str(user_input.get(CONF_ACCOUNT_LABEL, "")).strip()
+            if self._account_role == ACCOUNT_ROLE_COMMANDS_ONLY:
+                primary_entry = self.hass.config_entries.async_get_entry(self._primary_entry_id)
+                if (
+                    primary_entry is None
+                    or primary_entry.data.get(CONF_ACCOUNT_ROLE, ACCOUNT_ROLE_PRIMARY)
+                    != ACCOUNT_ROLE_PRIMARY
+                ):
+                    errors["base"] = "primary_account_required"
+                elif not self._account_label:
+                    errors["base"] = "account_label_required"
+            if errors:
+                return self.async_show_form(
+                    step_id="user", data_schema=_user_schema(self.hass), errors=errors
+                )
+
             self._email = user_input["email"]
             self._password_hash = AjaxSession.hash_password(user_input["password"])
             self._app_label = user_input.get("app_label", APPLICATION_LABEL)
@@ -230,7 +298,9 @@ class AjaxCobrandedConfigFlow(ConfigFlow, domain=DOMAIN):
                 )
                 errors["base"] = _unexpected_error_key(e)
                 await self._async_close_client()
-        return self.async_show_form(step_id="user", data_schema=USER_SCHEMA, errors=errors)
+        return self.async_show_form(
+            step_id="user", data_schema=_user_schema(self.hass), errors=errors
+        )
 
     async def async_step_2fa(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         errors: dict[str, str] = {}
@@ -259,23 +329,62 @@ class AjaxCobrandedConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_select_spaces(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
+        errors: dict[str, str] = {}
+        # Reconfigure lands here after the login, to change the spaces (#717).
+        reconfiguring = self.source == SOURCE_RECONFIGURE
         if user_input is not None:
             if self._client is None:
                 raise RuntimeError("Client not initialized")
-            data: dict[str, Any] = {
-                "email": self._email,
-                "password_hash": self._password_hash,
-                "app_label": self._app_label,
-                "spaces": user_input["spaces"],
-                "device_id": self._client.session.device_id,
-            }
-            # Persist session token to avoid re-login (and 2FA) on restart
-            if self._client.session.session_token:
-                data["session_token"] = self._client.session.session_token
-                data["user_hex_id"] = self._client.session.user_hex_id
-            # The entry builds its own client; don't leave this channel open (#610).
-            await self._async_close_client()
-            return self.async_create_entry(title=f"Ajax Security ({self._email})", data=data)
+            selected_spaces = list(user_input.get("spaces", []))
+            if self._account_role == ACCOUNT_ROLE_COMMANDS_ONLY:
+                primary_entry = self.hass.config_entries.async_get_entry(self._primary_entry_id)
+                allowed_spaces = (
+                    set(primary_entry.data.get("spaces", []))
+                    if primary_entry is not None
+                    else set()
+                )
+                if not set(selected_spaces) <= allowed_spaces:
+                    errors["base"] = "spaces_must_match_primary"
+            elif reconfiguring and any(
+                not set(other.data.get("spaces", [])) <= set(selected_spaces)
+                for other in self._async_current_entries()
+                if other.data.get(CONF_PRIMARY_ENTRY_ID) == self._get_reconfigure_entry().entry_id
+            ):
+                errors["base"] = "spaces_used_by_commands_account"
+            if not errors and reconfiguring:
+                self._spaces = selected_spaces
+                self._capture_session()
+                await self._async_close_client()
+                return await self._async_finish_reconfigure()
+            if not errors:
+                data: dict[str, Any] = {
+                    "email": self._email,
+                    "password_hash": self._password_hash,
+                    "app_label": self._app_label,
+                    "spaces": selected_spaces,
+                    "device_id": self._client.session.device_id,
+                }
+                if self._account_role == ACCOUNT_ROLE_COMMANDS_ONLY:
+                    data.update(
+                        {
+                            CONF_ACCOUNT_ROLE: ACCOUNT_ROLE_COMMANDS_ONLY,
+                            CONF_PRIMARY_ENTRY_ID: self._primary_entry_id,
+                            CONF_ACCOUNT_LABEL: self._account_label,
+                        }
+                    )
+                # Persist session token to avoid re-login (and 2FA) on restart
+                if self._client.session.session_token:
+                    data["session_token"] = self._client.session.session_token
+                    data["user_hex_id"] = self._client.session.user_hex_id
+                # The entry builds its own client; don't leave this channel open (#610).
+                await self._async_close_client()
+                title = (
+                    f"Ajax Security ({self._account_label})"
+                    if self._account_role == ACCOUNT_ROLE_COMMANDS_ONLY
+                    else f"Ajax Security ({self._email})"
+                )
+                return self.async_create_entry(title=title, data=data)
+
         if self._client:
             spaces_api = SpacesApi(self._client)
             try:
@@ -284,23 +393,42 @@ class AjaxCobrandedConfigFlow(ConfigFlow, domain=DOMAIN):
                 _LOGGER.exception("Could not list Ajax spaces after login")
                 await self._async_close_client()
                 return self.async_abort(reason="cannot_connect")
+            if not spaces:
+                # list_spaces() answers [] when the request fails: a selector
+                # with no options could never be submitted
+                await self._async_close_client()
+                return self.async_abort(reason="cannot_connect")
+            if self._account_role == ACCOUNT_ROLE_COMMANDS_ONLY:
+                primary_entry = self.hass.config_entries.async_get_entry(self._primary_entry_id)
+                allowed_spaces = (
+                    set(primary_entry.data.get("spaces", []))
+                    if primary_entry is not None
+                    else set()
+                )
+                spaces = [space for space in spaces if space.id in allowed_spaces]
             space_options = [SelectOptionDict(value=s.id, label=s.name) for s in spaces]
         else:
             space_options = []
+        if user_input is not None:
+            # A refused submission keeps what the user picked.
+            current = set(user_input.get("spaces", []))
+        elif reconfiguring:
+            current = set(self._get_reconfigure_entry().data.get("spaces", []))
+        else:
+            current = set()
         return self.async_show_form(
             step_id="select_spaces",
             data_schema=vol.Schema(
                 {
                     # `default=[]` is intentional: HA's frontend treats a
                     # missing default on a `Required` multi-select as
-                    # "everything selected", which is dangerous for
-                    # installers who see many customer spaces in one
-                    # account and could accept the wrong one by inertia
-                    # (#166). Starting empty forces an explicit choice.
-                    # `mode=DROPDOWN` renders the chip-input with the
-                    # built-in name filter, replacing the linear checkbox
-                    # list that doesn't scale past a handful of spaces.
-                    vol.Required("spaces", default=[]): vol.All(
+                    # "everything selected", which is dangerous for installers
+                    # who see many customer spaces in one account. A
+                    # reconfigure starts from the entry's current spaces.
+                    vol.Required(
+                        "spaces",
+                        default=[o["value"] for o in space_options if o["value"] in current],
+                    ): vol.All(
                         SelectSelector(
                             SelectSelectorConfig(
                                 options=space_options,
@@ -309,25 +437,22 @@ class AjaxCobrandedConfigFlow(ConfigFlow, domain=DOMAIN):
                                 sort=True,
                             )
                         ),
-                        # The selector accepts an empty list once we add
-                        # `default=[]` (the marker no longer fails on a
-                        # missing key). Without this length check, a user
-                        # could submit with no space chosen and we'd
-                        # create a do-nothing entry. The frontend already
-                        # disables Submit while empty for `Required`, so
-                        # this is the belt-and-braces server-side guard.
                         vol.Length(min=1),
                     ),
                 }
             ),
+            errors=errors,
         )
 
     async def async_step_reconfigure(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Handle reconfiguration (change credentials)."""
+        """Handle reconfiguration: credentials, then the spaces (#717)."""
         errors: dict[str, str] = {}
         entry = self._get_reconfigure_entry()
+        # The spaces step applies the commands-only rules from these.
+        self._account_role = entry.data.get(CONF_ACCOUNT_ROLE, ACCOUNT_ROLE_PRIMARY)
+        self._primary_entry_id = str(entry.data.get(CONF_PRIMARY_ENTRY_ID, ""))
 
         if user_input is not None:
             self._email = user_input["email"]
@@ -346,8 +471,6 @@ class AjaxCobrandedConfigFlow(ConfigFlow, domain=DOMAIN):
                 )
                 await self._client.connect()
                 await asyncio.wait_for(self._client.login(), timeout=30)
-                self._capture_session()
-                await self._client.close()
             except TwoFactorRequiredError as e:
                 self._request_id = e.request_id
                 return await self.async_step_reconfigure_2fa()
@@ -361,7 +484,8 @@ class AjaxCobrandedConfigFlow(ConfigFlow, domain=DOMAIN):
             else:
                 # Outside the try: its already_configured abort must reach the
                 # user, not be caught as an unexpected error.
-                return await self._async_finish_reconfigure()
+                return await self._async_reconfigure_spaces()
+            await self._async_close_client()
 
         return self.async_show_form(
             step_id="reconfigure",
@@ -401,8 +525,6 @@ class AjaxCobrandedConfigFlow(ConfigFlow, domain=DOMAIN):
                     ),
                     timeout=30,
                 )
-                self._capture_session()
-                await self._client.close()
             except AuthenticationError:
                 errors["base"] = "invalid_totp"
             except TimeoutError:
@@ -411,7 +533,7 @@ class AjaxCobrandedConfigFlow(ConfigFlow, domain=DOMAIN):
                 _LOGGER.exception("Unexpected error during reconfigure 2FA")
                 errors["base"] = _unexpected_error_key(err)
             else:
-                return await self._async_finish_reconfigure()
+                return await self._async_reconfigure_spaces()
         return self.async_show_form(
             step_id="reconfigure_2fa", data_schema=TOTP_SCHEMA, errors=errors
         )
@@ -527,19 +649,25 @@ class AjaxCobrandedConfigFlow(ConfigFlow, domain=DOMAIN):
                 "the entry keeps its previous (rejected) token",
                 entry.entry_id,
             )
-        return self.async_update_reload_and_abort(entry, data=new_data, reason="reauth_successful")
+        return self._async_save_and_reload_once(entry, new_data)
+
+    async def _async_reconfigure_spaces(self) -> ConfigFlowResult:
+        """After the login: refuse an account another entry has, then pick spaces."""
+        if self._email != self._get_reconfigure_entry().unique_id:
+            await self.async_set_unique_id(self._email)
+            # The abort removes the flow, which closes the client (#610).
+            self._abort_if_unique_id_configured()
+        return await self.async_step_select_spaces()
 
     async def _async_finish_reconfigure(self) -> ConfigFlowResult:
-        """Persist new credentials and session token, then reload."""
+        """Persist new credentials, spaces and session token, then reload."""
         entry = self._get_reconfigure_entry()
-        if self._email != entry.unique_id:
-            await self.async_set_unique_id(self._email)
-            self._abort_if_unique_id_configured(updates={"email": self._email})
         new_data: dict[str, Any] = {
             **entry.data,
             "email": self._email,
             "password_hash": self._password_hash,
             "app_label": self._app_label,
+            "spaces": self._spaces,
         }
         if self._session_snapshot:
             # The snapshot carries the device id the token is bound to.
@@ -570,12 +698,40 @@ class AjaxCobrandedConfigFlow(ConfigFlow, domain=DOMAIN):
         # Refresh the visible title and unique_id too, not just the data —
         # otherwise switching accounts leaves the old email on the entry's
         # front page until a second reconfigure (#241).
-        return self.async_update_reload_and_abort(
-            entry,
-            unique_id=self._email,
-            title=f"Ajax Security ({self._email})",
-            data=new_data,
+        # A commands-only entry keeps the label it was added with.
+        name = entry.data.get(CONF_ACCOUNT_LABEL) or self._email
+        return self._async_save_and_reload_once(
+            entry, new_data, unique_id=self._email, title=f"Ajax Security ({name})"
         )
+
+    def _async_save_and_reload_once(
+        self,
+        entry: ConfigEntry,
+        data: dict[str, Any],
+        *,
+        unique_id: str | None = None,
+        title: str | None = None,
+    ) -> ConfigFlowResult:
+        """Save the entry and make sure it reloads exactly once.
+
+        A loaded entry has the update listener, which reloads when credentials
+        change; reloading here as well would start the integration twice. The
+        listener ignores a change that is only a new session, and an entry that
+        failed to start has no listener at all, so those two are reloaded here.
+        """
+        from custom_components.aegis_ajax import reload_relevant_state  # noqa: PLC0415
+
+        listener_reloads = bool(entry.update_listeners) and reload_relevant_state(
+            data, entry.options
+        ) != reload_relevant_state(entry.data, entry.options)
+        if unique_id is None or title is None:
+            # Reauth: same account, so the id and the title stay.
+            result = self.async_update_and_abort(entry, data=data, reason="reauth_successful")
+        else:
+            result = self.async_update_and_abort(entry, unique_id=unique_id, title=title, data=data)
+        if not listener_reloads:
+            self.hass.config_entries.async_schedule_reload(entry.entry_id)
+        return result
 
     @staticmethod
     @callback
@@ -601,12 +757,15 @@ class AjaxCobrandedOptionsFlow(OptionsFlow):
                 user_input["poll_interval"] = max(
                     MIN_POLL_INTERVAL, min(MAX_POLL_INTERVAL, user_input["poll_interval"])
                 )
-            if user_input.get("pin_code"):
+            # Password selectors are blank when reopening the form. Preserve the
+            # existing PIN hash unless a new PIN was explicitly entered.
+            pin_code = user_input.pop("pin_code", None)
+            if pin_code:
                 user_input["pin_code_hash"] = await self.hass.async_add_executor_job(
-                    hash_pin, user_input.pop("pin_code")
+                    hash_pin, pin_code
                 )
-            else:
-                user_input.pop("pin_code", None)
+            elif "pin_code_hash" in self._entry.options:
+                user_input["pin_code_hash"] = self._entry.options["pin_code_hash"]
             # FCM credentials live in `entry.data` (encrypted storage).
             # Two routes can update them:
             #   1. The dedicated "Delete FCM credentials" toggle wipes all
@@ -691,6 +850,12 @@ class AjaxCobrandedOptionsFlow(OptionsFlow):
                     vol.Optional("pin_code"): TextSelector(
                         TextSelectorConfig(type=TextSelectorType.PASSWORD)
                     ),
+                    vol.Optional(
+                        CONF_ARM_REQUIRES_PIN,
+                        default=self._entry.options.get(
+                            CONF_ARM_REQUIRES_PIN, DEFAULT_ARM_REQUIRES_PIN
+                        ),
+                    ): bool,
                     vol.Optional(
                         "fcm_project_id",
                         description={"suggested_value": self._get_fcm("fcm_project_id")},

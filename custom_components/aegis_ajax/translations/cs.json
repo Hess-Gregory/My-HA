@@ -7,12 +7,18 @@
                 "data": {
                     "email": "E-mail",
                     "password": "Heslo",
-                    "app_label": "Označení aplikace (název co-branded aplikace)"
+                    "app_label": "Označení aplikace (název co-branded aplikace)",
+                    "account_role": "Role účtu",
+                    "primary_entry_id": "Primární účet Aegis",
+                    "account_label": "Štítek příkazového účtu"
                 },
                 "data_description": {
                     "email": "E-mail, kterým se přihlašujete do aplikace Ajax.",
                     "password": "Heslo k účtu Ajax. Home Assistant ukládá jen jeho hash.",
-                    "app_label": "Aplikace, ke které účet patří: Ajax nebo co-branded aplikace. Pokud si nejste jisti, podívejte se do README."
+                    "app_label": "Aplikace, ke které účet patří: Ajax nebo co-branded aplikace. Pokud si nejste jisti, podívejte se do README.",
+                    "account_role": "Ponechte běžný primární účet, nebo přidejte účet pouze pro příkazy se stavem sdíleným s vybraným primárním účtem.",
+                    "primary_entry_id": "Vyberte existující primární účet Aegis, jehož sdílené prostory může tento účet ovládat.",
+                    "account_label": "Krátký štítek zobrazený na panelu tohoto účtu."
                 }
             },
             "2fa": {
@@ -37,7 +43,7 @@
             },
             "reconfigure": {
                 "title": "Překonfigurovat Aegis for Ajax",
-                "description": "Aktualizujte přihlašovací údaje.",
+                "description": "Aktualizujte přihlašovací údaje. Potom můžete změnit, které prostory tato položka obsahuje.",
                 "data": {
                     "email": "E-mail",
                     "password": "Heslo",
@@ -84,15 +90,19 @@
             "invalid_auth": "Neplatný e-mail nebo heslo.",
             "invalid_totp": "Neplatný kód TOTP. Zkuste to znovu.",
             "cannot_connect": "Nelze se připojit k serverům Ajax.",
-            "client_rejected": "Ajax odmítá tuto verzi Aegis for Ajax. Aktualizujte integraci v HACS, restartujte Home Assistant a zkuste to znovu.",
-            "unknown": "Došlo k neočekávané chybě."
+            "client_rejected": "Ajax odmítá tuto verzi Aegis for Ajax. Aktualizujte integraci, restartujte Home Assistant a zkuste to znovu.",
+            "unknown": "Došlo k neočekávané chybě.",
+            "primary_account_required": "Vyberte existující primární účet Aegis.",
+            "account_label_required": "Zadejte štítek pro tento účet pouze pro příkazy.",
+            "spaces_must_match_primary": "Vyberte pouze prostory z primárního účtu.",
+            "spaces_used_by_commands_account": "Prostor, který jste odebrali, používá účet pouze pro příkazy. Nejprve tento prostor odeberte z účtu pouze pro příkazy. Pokud je to jediný prostor toho účtu, účet smažte."
         },
         "abort": {
             "already_configured": "Tento účet je již nakonfigurován.",
             "account_locked": "Účet je uzamčen. Zkuste to prosím později.",
             "reauth_successful": "Opětovné ověření proběhlo úspěšně.",
             "already_in_progress": "Konfigurace již probíhá. Dokončete nebo zrušte stávající postup.",
-            "reconfigure_successful": "Přihlašovací údaje úspěšně aktualizovány.",
+            "reconfigure_successful": "Změny uloženy.",
             "cannot_connect": "Nelze se připojit k serverům Ajax."
         }
     },
@@ -108,6 +118,7 @@
                     "cloud_video": "Živý náhled přes cloud pro videokamery (experimentální)",
                     "use_pin_code": "Vyžadovat PIN kód pro střežení/odstřežení",
                     "pin_code": "PIN kód",
+                    "arm_requires_pin": "Vyžadovat PIN i pro střežení",
                     "fcm_project_id": "ID projektu FCM (pro push notifikace)",
                     "fcm_app_id": "ID aplikace FCM",
                     "fcm_api_key": "API klíč FCM",
@@ -124,6 +135,7 @@
                 "data_description": {
                     "bypass_switches": "Přepínače vyřazení umožňují deaktivovat zařízení před zastřežením. 'Auto' je vytvoří jen tehdy, má-li tvůj účet Ajax oprávnění deaktivovat zařízení.",
                     "expose_arm_home": "Přidá na panel alarmu režim Aktivovat doma. Kopíruje noční režim a je potřeba hlavně pro Amazon Alexa nebo Nabu Casa Cloud. Vypněte pro skrytí duplicitního tlačítka, pokud je nepoužíváte.",
+                    "arm_requires_pin": "Vypnuto: střežení jedním klepnutím, PIN se vyžaduje jen pro odstřežení. Platí jen se zapnutou volbou PIN kódu.",
                     "delay_panel_states": "Je-li zapnuto, panel alarmu zobrazuje \"arming\", dokud hub odpočítává \"Zpoždění při odchodu\" detektoru, a \"pending\", dokud běží \"Zpoždění při příchodu\" — obojí podle signálů samotného hubu, nikoli našeho časovače. Detektory bez zpoždění (okamžitý alarm) jsou během \"arming\" již aktivní. Automatizace čekající na \"armed_away\" se spustí po dokončení odchodového zpoždění. Surový stav hubu zůstává v atributu \"hub_state\".",
                     "cloud_video": "Přidá kameru s živým náhledem pro každou videokameru Ajax, streamovanou přes cloud Ajax stejně jako v aplikaci mimo domov, takže funguje i tehdy, když Home Assistant není v síti kamery. Experimentální: zatím nemusí fungovat se všemi kamerami. Každé sledování otevře jednu video relaci; když se nikdo nedívá, nic neběží.",
                     "disable_push_warning": "Zapněte, pokud záměrně běžíte bez push. Skryje opakující se připomínku „FCM není nakonfigurováno“ i kartu opravy. Události v reálném čase (zvonek, aktivace/deaktivace, poplach, pohyb) se do Home Assistant nedostanou, dokud nenastavíte FCM.",
@@ -153,6 +165,10 @@
                 "entity_id": {
                     "name": "Entita",
                     "description": "Alarmový panel k nucenému zastřežení. Pokud je vynecháno, zastřeží všechny panely."
+                },
+                "code": {
+                    "name": "PIN alarmu",
+                    "description": "PIN z možností Aegis, pokud je povolen. Během přechodu je nepovinný: chybějící nebo neplatný kód pouze vyvolá upozornění v opravách."
                 }
             }
         },
@@ -163,6 +179,10 @@
                 "entity_id": {
                     "name": "Entita",
                     "description": "Alarmový panel k nucenému zastřežení. Pokud je vynecháno, zastřeží všechny panely."
+                },
+                "code": {
+                    "name": "PIN alarmu",
+                    "description": "PIN z možností Aegis, pokud je povolen. Během přechodu je nepovinný: chybějící nebo neplatný kód pouze vyvolá upozornění v opravách."
                 }
             }
         },
@@ -170,6 +190,10 @@
             "name": "Odjistit noční režim",
             "description": "Ukončí noční režim a ponechá nezávisle zastřežené (odchodové) skupiny zastřežené. Na rozdíl od úplného odjištění deaktivuje pouze skupiny nočního režimu – nativní operace Ajax „odjistit noční režim\".",
             "fields": {
+                "code": {
+                    "name": "PIN alarmu",
+                    "description": "PIN z možností Aegis. Povinný, pokud je PIN zapnutý: chybějící nebo nesprávný kód je odmítnut, stejně jako při běžném odjištění."
+                },
                 "entity_id": {
                     "name": "Entita",
                     "description": "Entita poplachového panelu prostoru, který se má odjistit z nočního režimu. Pokud je vynecháno, platí pro všechny panely."
@@ -267,6 +291,16 @@
                     "description": "Nutné, pokud je nakonfigurován více než jeden účet Aegis."
                 }
             }
+        },
+        "deactivate_device": {
+            "name": "Deaktivovat zařízení",
+            "description": "Vyřadí zařízení z alarmu stejně jako jeho přepínač „Vyřazení“, s volbou doby: dokud ho někdo znovu neaktivuje, nebo jen do příštího odjištění.",
+            "fields": {
+                "mode": {
+                    "name": "Režim",
+                    "description": "„Jednorázově“ platí do příštího odjištění, potom se zařízení samo vrátí. „Trvale“ je to, co dělá přepínač při zapnutí."
+                }
+            }
         }
     },
     "issues": {
@@ -288,7 +322,7 @@
         },
         "client_rejected": {
             "title": "Ajax odmítá tuto verzi Aegis for Ajax",
-            "description": "Servery Ajax přestaly přijímat požadavky z této verze integrace, takže se nemůže přihlásit, aktualizovat stavy ani odesílat příkazy. Váš účet a přihlašovací údaje jsou v pořádku. Aktualizujte Aegis for Ajax v HACS na nejnovější verzi a restartujte Home Assistant. Tato oprava zmizí sama, jakmile Ajax integraci opět přijme."
+            "description": "Servery Ajax přestaly přijímat požadavky z této verze integrace, takže se nemůže přihlásit, aktualizovat stavy ani odesílat příkazy. Váš účet a přihlašovací údaje jsou v pořádku. Aktualizujte Aegis for Ajax na nejnovější verzi a restartujte Home Assistant. Tato oprava zmizí sama, jakmile Ajax integraci opět přijme."
         },
         "fcm_credentials_invalid": {
             "title": "Push oznameni vypnuta - prihlasovaci udaje FCM odmitnuty",
@@ -357,6 +391,14 @@
         "pin_code_update": {
             "title": "Znovu nastavte PIN alarmu",
             "description": "PIN alarmu pro tento účet je uložen ve starším formátu. Otevřete možnosti integrace a zadejte PIN znovu, aby se aktualizoval. Do té doby funguje dál."
+        },
+        "service_target_required": {
+            "title": "Přidejte cíl pro {service}",
+            "description": "{service} byla zavolána bez entity_id a stále se provádí pro všechny nastavené prostory. Verze 2.0.0 bude vyžadovat výslovné entity_id poplachového panelu. Upravte všechny automatizace a skripty používající tuto službu a poté toto upozornění zavřete."
+        },
+        "service_pin_required": {
+            "title": "Zadejte nastavený PIN pro {service}",
+            "description": "{service} byla zavolána bez platného PINu pro položku účtu {entry_title}. Během přechodného období se volání stále provede. Verze 2.0.0 bude vyžadovat PIN, pokud je povolen v možnostech Aegis. Zadejte jej jako řetězec v uvozovkách do code ve všech dotčených automatizacích a skriptech a poté toto upozornění zavřete."
         }
     },
     "entity": {
@@ -382,6 +424,7 @@
                         "state": {
                             "alarm": "Alarm",
                             "arm": "Zastřeženo",
+                            "arm_failed": "Zastřežení se nezdařilo",
                             "arm_night": "Noční režim zapnut",
                             "battery_low": "Nízká baterie",
                             "co_alarm": "Alarm CO",
@@ -396,7 +439,9 @@
                             "malfunction": "Porucha",
                             "motion": "Pohyb",
                             "panic": "Panika",
-                            "tamper": "Sabotáž"
+                            "tamper": "Sabotáž",
+                            "tilt": "Náklon",
+                            "vibration": "Vibrace"
                         }
                     }
                 }
@@ -420,6 +465,16 @@
                         }
                     }
                 }
+            },
+            "keypad_access": {
+                "name": "Přístup",
+                "state_attributes": {
+                    "event_type": {
+                        "state": {
+                            "access": "Karta nebo kód"
+                        }
+                    }
+                }
             }
         },
         "binary_sensor": {
@@ -430,10 +485,10 @@
                 "name": "Mobilní síť připojena"
             },
             "lid": {
-                "name": "Kryt otevřen"
+                "name": "Sabotáž víka"
             },
             "ext_contact": {
-                "name": "Externí kontakt přerušen"
+                "name": "Porucha externího kontaktu"
             },
             "ext_alert": {
                 "name": "Poplach externího kontaktu"
@@ -500,6 +555,9 @@
             },
             "siren_on_any_tamper": {
                 "name": "Siréna při sabotáži"
+            },
+            "restore_required": {
+                "name": "Vyžadováno obnovení"
             }
         },
         "sensor": {
@@ -580,8 +638,14 @@
             "night_mode_arm": {
                 "name": "Zabezpečit v nočním režimu"
             },
+            "always_active": {
+                "name": "Vždy aktivní"
+            },
             "chime": {
                 "name": "Gong"
+            },
+            "light_switch_buttons_locked": {
+                "name": "Zamknout tlačítka"
             }
         },
         "number": {
@@ -614,6 +678,19 @@
             }
         },
         "alarm_control_panel": {
+            "space": {
+                "state_attributes": {
+                    "hub_state": {
+                        "name": "Stav podle hubu"
+                    },
+                    "exit_delay_seconds": {
+                        "name": "Zpoždění při odchodu"
+                    },
+                    "delay_ends_at": {
+                        "name": "Konec běžícího zpoždění"
+                    }
+                }
+            },
             "group": {
                 "name": "Skupina {group_id}"
             }
@@ -710,14 +787,21 @@
         "invalid_alarm_code": {
             "message": "Neplatný kód alarmu"
         },
+        "alarm_code_locked": {
+            "message": "Příliš mnoho neplatných kódů alarmu. Počkejte {minutes} min a zkuste to znovu."
+        },
         "not_loaded": {
             "message": "Není načten žádný účet Aegis for Ajax. Zkontrolujte integraci na stránce Zařízení a služby."
+        },
+        "deactivate_needs_bypass_switch": {
+            "message": "{entity_id} není přepínač „Vyřazení“. Vyberte přepínač „Vyřazení“ daného zařízení."
         }
     },
     "device_automation": {
         "trigger_type": {
             "alarm": "Alarm",
             "arm": "Zastřeženo",
+            "arm_failed": "Zastřežení se nezdařilo",
             "arm_night": "Noční režim zapnut",
             "battery_low": "Nízká baterie",
             "co_alarm": "Alarm CO",
@@ -732,7 +816,9 @@
             "malfunction": "Porucha",
             "motion": "Pohyb",
             "panic": "Panika",
-            "tamper": "Sabotáž"
+            "tamper": "Sabotáž",
+            "tilt": "Náklon",
+            "vibration": "Vibrace"
         }
     },
     "selector": {
@@ -747,6 +833,7 @@
             "options": {
                 "alarm": "Alarm",
                 "arm": "Zastřeženo",
+                "arm_failed": "Zastřežení se nezdařilo",
                 "arm_night": "Noční režim zapnut",
                 "battery_low": "Nízká baterie",
                 "co_alarm": "Alarm CO",
@@ -761,7 +848,15 @@
                 "malfunction": "Porucha",
                 "motion": "Pohyb",
                 "panic": "Panika",
-                "tamper": "Sabotáž"
+                "tamper": "Sabotáž",
+                "tilt": "Náklon",
+                "vibration": "Vibrace"
+            }
+        },
+        "deactivate_mode": {
+            "options": {
+                "permanently": "Trvale",
+                "once": "Jednorázově, do příštího odjištění"
             }
         }
     },

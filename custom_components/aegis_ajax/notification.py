@@ -15,12 +15,14 @@ from homeassistant.util import dt as dt_util
 
 from custom_components.aegis_ajax import notification_event_parser
 from custom_components.aegis_ajax.const import (
+    ALARM_CATEGORY_INTRUSION_RAW_TAGS,
     DOMAIN,
     DOORBELL_EVENT_TYPE,
     FCM_REJECTED_STORAGE_KEY,
     FCM_STORAGE_VERSION,
     INTRUSION_ALARM_RAW_TAGS,
     MOTION_EVENT_TYPE,
+    PUSH_CATEGORY_ALARM,
     RAW_TAG_TO_GROUP_SECURITY_STATE,
     RAW_TAG_TO_SECURITY_STATE,
     SECURITY_STATE_EVENT_TYPES,
@@ -31,6 +33,7 @@ from custom_components.aegis_ajax.notification_fcm_guard import (
     attach_fcm_log_guard,
     install_fcm_decrypt_guard,
 )
+from custom_components.aegis_ajax.redaction import mask_text_runs
 from custom_components.aegis_ajax.repairs import (
     async_clear_fcm_credentials_invalid,
     async_clear_fcm_credentials_malformed,
@@ -53,6 +56,10 @@ if TYPE_CHECKING:
     from custom_components.aegis_ajax.coordinator import AjaxCobrandedCoordinator
 
 _LOGGER = logging.getLogger(__name__)
+
+# Push events that only exist as a push (no device status carries them), and
+# the status key whose binary sensor they turn on for a moment (#715).
+_PUSH_ALERT_STATUS_KEYS: dict[str, str] = {"vibration": "vibration", "tilt": "tilt"}
 
 STORAGE_KEY = f"{DOMAIN}_fcm_credentials"
 # Records the SHA-256 fingerprint of the most recent credential set that
@@ -125,38 +132,25 @@ FCM_STUCK_TERMINATION_THRESHOLD = 3
 # days of ordinary use, and by then zero deliveries is not a quiet house.
 FCM_NEVER_DELIVERED_EVENT_THRESHOLD = 20
 
-# A run of this many consecutive printable-ASCII bytes in a redacted hex dump
-# is treated as text (likely a device name / label) and masked. Shorter runs
-# stay as hex — too short to leak meaningful PII, and often coincidental.
-_MIN_PRINTABLE_RUN = 3
-
 
 def _redact_printable(data: bytes) -> str:
-    """Hex-encode `data`, masking runs of >=3 printable-ASCII bytes as
-    `<text:Nb>` (#173). Debug payload dumps can carry user device labels;
-    this keeps the binary shape visible for diagnosis without leaking PII
-    when a user pastes the log publicly. See [[feedback_pii_in_debug_logs]].
+    """Hex-encode `data`, masking runs of >=3 bytes of text as `<text:Nb>`
+    (#173). Debug payload dumps can carry user device labels; this keeps the
+    binary shape visible for diagnosis without leaking PII when a user pastes
+    the log publicly. See [[feedback_pii_in_debug_logs]].
     """
-    out: list[str] = []
-    run: list[int] = []
+    return mask_text_runs(data)
 
-    def flush() -> None:
-        if not run:
-            return
-        if len(run) >= _MIN_PRINTABLE_RUN:
-            out.append(f"<text:{len(run)}b>")
-        else:
-            out.append(bytes(run).hex())
-        run.clear()
 
-    for byte in data:
-        if 0x20 <= byte <= 0x7E:
-            run.append(byte)
-        else:
-            flush()
-            out.append(f"{byte:02x}")
-    flush()
-    return "".join(out)
+def _device_ids_in(raw: bytes, known: set[str]) -> list[str]:
+    """Ids of this install's own devices in a push, in payload order (#686).
+
+    For the debug log. An id is only named when it is a whole string field and
+    one of the devices Home Assistant already has, so nothing that merely looks
+    like an id (a short label, a number) is ever taken out of the masked dump.
+    """
+    fields = notification_event_parser._find_embedded_messages(raw)
+    return [text for field in fields if (text := field.decode("ascii", "ignore")) in known]
 
 
 # FCM credentials validation + library-error classifier extracted to
@@ -421,7 +415,7 @@ class AjaxNotificationListener:
         except ImportError:
             _LOGGER.warning(
                 "firebase_messaging package not installed — push notifications disabled. "
-                "This is unexpected; reinstall the integration via HACS."
+                "This is unexpected; reinstall the integration."
             )
             return
 
@@ -931,7 +925,6 @@ class AjaxNotificationListener:
     async def _register_push_token(self, fcm_token: str) -> None:
         """Register the FCM token with Ajax servers via gRPC."""
         try:
-            from v3.mobilegwsvc.commonmodels.type import user_role_pb2  # noqa: PLC0415
             from v3.mobilegwsvc.service.upsert_push_token import (  # noqa: PLC0415
                 endpoint_pb2_grpc,
                 request_pb2,
@@ -944,7 +937,7 @@ class AjaxNotificationListener:
             stub = endpoint_pb2_grpc.UpsertPushTokenServiceStub(channel)
             request = request_pb2.UpsertPushTokenRequest(
                 user_hex_id=client.session.user_hex_id or "",
-                user_role=user_role_pb2.USER_ROLE_USER,
+                user_role=int(client.session.user_role),
                 push_token=fcm_token,
                 push_token_type=5,  # PUSH_TOKEN_TYPE_AOS_FCM
             )
@@ -988,6 +981,20 @@ class AjaxNotificationListener:
         # `server_timestamp` we can't recover fall through unchanged so a
         # parser miss never silences a real event.
         if encoded_data and self._is_stale_push(encoded_data):
+            return
+
+        # The FCM stream is per account, so it also carries the spaces this
+        # entry did not add. Those are dropped whole, before any side effect: no
+        # event, no photo future resolved, no refresh (#687). Still counted,
+        # because it shows push delivery is alive.
+        if encoded_data and (foreign := self._foreign_space(encoded_data)):
+            _LOGGER.debug(
+                "Push belongs to space %s, which is not configured in this entry; ignored",
+                foreign,
+            )
+            self._pushes_received += 1
+            self._last_push_at = time.monotonic()
+            self._note_push_delivered()
             return
 
         if encoded_data:
@@ -1253,6 +1260,22 @@ class AjaxNotificationListener:
             return True
         return False
 
+    def _foreign_space(self, encoded_data: str) -> str | None:
+        """The space a push names when it is not one of this entry's, else None.
+
+        Compared with the ids the user picked, not `coordinator.spaces`: that
+        map is rebuilt on every refresh and can briefly miss a space. A push
+        that names no space, or cannot be decoded, is not foreign.
+        """
+        configured = self._coordinator._space_ids
+        if not configured:
+            return None
+        try:
+            named = notification_event_parser.extract_space_id(base64.b64decode(encoded_data))
+        except Exception:  # noqa: BLE001
+            return None
+        return named if named and named not in configured else None
+
     def _is_duplicate_notification(self, notif_id: str) -> bool:
         """Return True if *notif_id* was seen within the dedupe window.
 
@@ -1307,6 +1330,16 @@ class AjaxNotificationListener:
         """Parse event from base64-encoded push notification data."""
         try:
             raw = base64.b64decode(encoded_data)
+            if _LOGGER.isEnabledFor(logging.DEBUG):
+                # The whole push, so a field nothing reads yet (which keypad
+                # read a pass, #686) can be found in a reporter's log. Text is
+                # masked; the ids of known devices are listed apart, in payload order.
+                _LOGGER.debug(
+                    "Push payload (%d bytes, hex, text masked): %s; device ids in it: %s",
+                    len(raw),
+                    _redact_printable(raw[:4096]),
+                    _device_ids_in(raw, set(getattr(self._coordinator, "devices", None) or ())),
+                )
             event_info = self._extract_event_from_proto(raw)
             if event_info:
                 event_type, event_data = event_info
@@ -1344,10 +1377,14 @@ class AjaxNotificationListener:
                             event_data.get("raw_tag"),
                             raw[:2048].hex(),
                         )
+                category = notification_event_parser.extract_category(raw)
+                if category:
+                    event_data["category"] = category
                 _LOGGER.debug(
-                    "Push event parsed: event_type=%s raw_tag=%s group_id=%s",
+                    "Push event parsed: event_type=%s raw_tag=%s category=%s group_id=%s",
                     event_type,
                     event_data.get("raw_tag"),
+                    category,
                     event_data.get("group_id"),
                 )
                 # Route to the space the push itself names (#358). This used to
@@ -1467,7 +1504,7 @@ class AjaxNotificationListener:
         raw: bytes,
         space_id: str | None = None,
     ) -> None:
-        """Mirror a doorbell ring / motion push onto the source device (#173).
+        """Mirror a doorbell ring, motion, shock or tilt push onto the source device (#173, #715).
 
         Resolves the source device from the `device_id` carried in the push
         (`_extract_source_info`). For doorbell rings, when no usable device id
@@ -1488,7 +1525,7 @@ class AjaxNotificationListener:
         firmware turns out to ship a source shape we don't decode, the next
         debug capture shows it without another code round-trip.
         """
-        if event_type not in (DOORBELL_EVENT_TYPE, MOTION_EVENT_TYPE):
+        if event_type not in (DOORBELL_EVENT_TYPE, MOTION_EVENT_TYPE, *_PUSH_ALERT_STATUS_KEYS):
             return
 
         devices = getattr(self._coordinator, "devices", {}) or {}
@@ -1539,6 +1576,12 @@ class AjaxNotificationListener:
             )
         elif event_type == MOTION_EVENT_TYPE:
             self._dispatch_to_loop(self._coordinator.apply_push_device_motion, resolved)
+        else:
+            self._dispatch_to_loop(
+                self._coordinator.apply_push_device_alert,
+                resolved,
+                _PUSH_ALERT_STATUS_KEYS[event_type],
+            )
 
     def _resolve_future_on_loop(
         self,
@@ -1593,7 +1636,12 @@ class AjaxNotificationListener:
         # An intrusion alarm implies no arm-state transition — the space stays
         # armed while the siren fires — so it marks the space in-alarm (#426)
         # instead of writing a security_state.
-        if raw_tag in INTRUSION_ALARM_RAW_TAGS:
+        if raw_tag in INTRUSION_ALARM_RAW_TAGS or (
+            event_data.get("category") == PUSH_CATEGORY_ALARM
+            and raw_tag in ALARM_CATEGORY_INTRUSION_RAW_TAGS
+            # The detector going back to normal is filed with its alarm.
+            and event_data.get("transition") != "recovered"
+        ):
             self._hass.loop.call_soon_threadsafe(
                 self._coordinator.note_intrusion_alarm,
                 space_id,

@@ -7,12 +7,18 @@
                 "data": {
                     "email": "Adres e-mail",
                     "password": "Hasło",
-                    "app_label": "Etykieta aplikacji (nazwa aplikacji co-branded)"
+                    "app_label": "Etykieta aplikacji (nazwa aplikacji co-branded)",
+                    "account_role": "Rola konta",
+                    "primary_entry_id": "Główne konto Aegis",
+                    "account_label": "Etykieta konta poleceń"
                 },
                 "data_description": {
                     "email": "E-mail, którym logujesz się do aplikacji Ajax.",
                     "password": "Hasło do konta Ajax. Home Assistant przechowuje tylko jego hash.",
-                    "app_label": "Aplikacja, do której należy konto: Ajax lub aplikacja co-branded. W razie wątpliwości zajrzyj do README."
+                    "app_label": "Aplikacja, do której należy konto: Ajax lub aplikacja co-branded. W razie wątpliwości zajrzyj do README.",
+                    "account_role": "Pozostaw zwykłe konto główne albo dodaj konto tylko do poleceń, współdzielące stan z wybranym kontem głównym.",
+                    "primary_entry_id": "Wybierz istniejące główne konto Aegis, którego współdzielone przestrzenie może obsługiwać to konto.",
+                    "account_label": "Krótka etykieta wyświetlana na dodatkowym panelu alarmu."
                 }
             },
             "2fa": {
@@ -37,7 +43,7 @@
             },
             "reconfigure": {
                 "title": "Rekonfiguracja Aegis for Ajax",
-                "description": "Zaktualizuj dane logowania.",
+                "description": "Zaktualizuj dane logowania. Następnie możesz zmienić, które przestrzenie obejmuje ten wpis.",
                 "data": {
                     "email": "E-mail",
                     "password": "Hasło",
@@ -84,15 +90,19 @@
             "invalid_auth": "Nieprawidłowy adres e-mail lub hasło.",
             "invalid_totp": "Nieprawidłowy kod TOTP. Spróbuj ponownie.",
             "cannot_connect": "Nie można połączyć się z serwerami Ajax.",
-            "client_rejected": "Ajax odrzuca tę wersję Aegis for Ajax. Zaktualizuj integrację w HACS, uruchom ponownie Home Assistant i spróbuj jeszcze raz.",
-            "unknown": "Wystąpił nieoczekiwany błąd."
+            "client_rejected": "Ajax odrzuca tę wersję Aegis for Ajax. Zaktualizuj integrację, uruchom ponownie Home Assistant i spróbuj jeszcze raz.",
+            "unknown": "Wystąpił nieoczekiwany błąd.",
+            "primary_account_required": "Wybierz istniejące główne konto Aegis.",
+            "account_label_required": "Wpisz etykietę tego konta poleceń.",
+            "spaces_must_match_primary": "Wybierz tylko przestrzenie z konta głównego.",
+            "spaces_used_by_commands_account": "Konto poleceń używa przestrzeni, którą usunięto. Najpierw usuń tę przestrzeń z konta poleceń. Jeśli to jedyna przestrzeń tego konta, usuń konto."
         },
         "abort": {
             "already_configured": "To konto jest już skonfigurowane.",
             "account_locked": "Konto jest zablokowane. Spróbuj ponownie później.",
             "reauth_successful": "Ponowne uwierzytelnienie zakończone sukcesem.",
             "already_in_progress": "Konfiguracja już trwa. Zakończ lub anuluj istniejący proces.",
-            "reconfigure_successful": "Dane logowania zaktualizowane pomyślnie.",
+            "reconfigure_successful": "Zmiany zapisane.",
             "cannot_connect": "Nie można połączyć się z serwerami Ajax."
         }
     },
@@ -108,6 +118,7 @@
                     "cloud_video": "Podgląd na żywo przez chmurę dla kamer wideo (eksperymentalne)",
                     "use_pin_code": "Wymagaj kodu PIN do uzbrojenia/rozbrojenia",
                     "pin_code": "Kod PIN",
+                    "arm_requires_pin": "Wymagaj kodu PIN także do uzbrojenia",
                     "fcm_project_id": "ID projektu FCM (dla powiadomień push)",
                     "fcm_app_id": "ID aplikacji FCM",
                     "fcm_api_key": "Klucz API FCM",
@@ -124,6 +135,7 @@
                 "data_description": {
                     "bypass_switches": "Przełączniki pomijania pozwalają dezaktywować urządzenie przed uzbrojeniem. 'Auto' tworzy je tylko, gdy Twoje konto Ajax ma uprawnienia do dezaktywacji urządzeń.",
                     "expose_arm_home": "Dodaje do panelu alarmu tryb Uzbrój w domu. Odzwierciedla tryb nocny i jest potrzebny głównie dla Amazon Alexa lub Nabu Casa Cloud. Wyłącz, aby ukryć zduplikowany przycisk, jeśli ich nie używasz.",
+                    "arm_requires_pin": "Wyłączone: uzbrojenie jednym dotknięciem, PIN jest wymagany tylko do rozbrojenia. Działa tylko przy włączonej opcji kodu PIN.",
                     "delay_panel_states": "Po włączeniu panel alarmowy pokazuje \"arming\", gdy hub odlicza \"Opóźnienie przy wyjściu\" czujnika, oraz \"pending\", gdy trwa \"Opóźnienie przy wejściu\" — oba na podstawie sygnałów samego huba, a nie naszego zegara. Czujniki bez opóźnienia (alarm natychmiastowy) są już aktywne podczas \"arming\". Automatyzacje czekające na \"armed_away\" uruchomią się po zakończeniu opóźnienia wyjścia. Surowy stan huba pozostaje w atrybucie \"hub_state\".",
                     "cloud_video": "Dodaje kamerę z podglądem na żywo dla każdej kamery wideo Ajax, przesyłanym przez chmurę Ajax tak jak w aplikacji poza domem, więc działa także wtedy, gdy Home Assistant nie jest w sieci kamery. Eksperymentalne: może jeszcze nie działać z każdą kamerą. Każde oglądanie otwiera jedną sesję wideo; gdy nikt nie ogląda, nic nie działa.",
                     "disable_push_warning": "Włącz, jeśli celowo działasz bez push. Ukrywa powracające przypomnienie „FCM nieskonfigurowane” oraz kartę naprawy. Zdarzenia w czasie rzeczywistym (dzwonek, uzbrajanie/rozbrajanie, alarm, ruch) nie dotrą do Home Assistant, dopóki nie skonfigurujesz FCM.",
@@ -153,6 +165,10 @@
                 "entity_id": {
                     "name": "Jednostka",
                     "description": "Panel alarmowy do wymuszonego uzbrojenia. Jeśli pominięto, uzbraja wszystkie panele."
+                },
+                "code": {
+                    "name": "PIN alarmu",
+                    "description": "PIN z opcji Aegis, jeśli jest włączony. Opcjonalny podczas okresu przejściowego: brakujący lub nieprawidłowy kod powoduje tylko ostrzeżenie w naprawach."
                 }
             }
         },
@@ -163,6 +179,10 @@
                 "entity_id": {
                     "name": "Jednostka",
                     "description": "Panel alarmowy do wymuszonego uzbrojenia. Jeśli pominięto, uzbraja wszystkie panele."
+                },
+                "code": {
+                    "name": "PIN alarmu",
+                    "description": "PIN z opcji Aegis, jeśli jest włączony. Opcjonalny podczas okresu przejściowego: brakujący lub nieprawidłowy kod powoduje tylko ostrzeżenie w naprawach."
                 }
             }
         },
@@ -170,6 +190,10 @@
             "name": "Rozbrój tryb nocny",
             "description": "Wyłącza tryb nocny, pozostawiając uzbrojone grupy uzbrojone niezależnie (tryb wyjścia). W przeciwieństwie do pełnego rozbrojenia rozbraja tylko grupy w trybie nocnym — natywna operacja Ajax „rozbrój tryb nocny\".",
             "fields": {
+                "code": {
+                    "name": "PIN alarmu",
+                    "description": "PIN z opcji Aegis. Wymagany, gdy PIN jest włączony: brakujący lub błędny kod zostanie odrzucony, jak przy zwykłym rozbrojeniu."
+                },
                 "entity_id": {
                     "name": "Jednostka",
                     "description": "Jednostka panelu alarmowego przestrzeni do rozbrojenia z trybu nocnego. W przypadku pominięcia dotyczy wszystkich paneli."
@@ -267,6 +291,16 @@
                     "description": "Wymagane, gdy skonfigurowano więcej niż jedno konto Aegis."
                 }
             }
+        },
+        "deactivate_device": {
+            "name": "Dezaktywuj urządzenie",
+            "description": "Wyłącza urządzenie z alarmu, tak jak jego przełącznik „Pominięcie”, z wyborem czasu: do chwili, gdy ktoś je ponownie aktywuje, albo tylko do najbliższego rozbrojenia.",
+            "fields": {
+                "mode": {
+                    "name": "Tryb",
+                    "description": "„Jednorazowo” trwa do najbliższego rozbrojenia, po czym urządzenie samo wraca. „Na stałe” to to, co robi przełącznik po włączeniu."
+                }
+            }
         }
     },
     "issues": {
@@ -288,7 +322,7 @@
         },
         "client_rejected": {
             "title": "Ajax odrzuca tę wersję Aegis for Ajax",
-            "description": "Serwery Ajax przestały akceptować żądania z tej wersji integracji, więc nie może się ona zalogować, aktualizować stanów ani wysyłać poleceń. Twoje konto i dane logowania są w porządku. Zaktualizuj Aegis for Ajax w HACS do najnowszej wersji i uruchom ponownie Home Assistant. Ta naprawa zniknie sama, gdy Ajax ponownie zaakceptuje integrację."
+            "description": "Serwery Ajax przestały akceptować żądania z tej wersji integracji, więc nie może się ona zalogować, aktualizować stanów ani wysyłać poleceń. Twoje konto i dane logowania są w porządku. Zaktualizuj Aegis for Ajax do najnowszej wersji i uruchom ponownie Home Assistant. Ta naprawa zniknie sama, gdy Ajax ponownie zaakceptuje integrację."
         },
         "fcm_credentials_invalid": {
             "title": "Powiadomienia push wylaczone - dane FCM odrzucone",
@@ -357,6 +391,14 @@
         "pin_code_update": {
             "title": "Ustaw ponownie PIN alarmu",
             "description": "PIN alarmu tego konta jest zapisany w starszym formacie. Otwórz opcje integracji i wpisz PIN ponownie, aby go zaktualizować. Do tego czasu nadal działa."
+        },
+        "service_target_required": {
+            "title": "Dodaj cel do {service}",
+            "description": "Wywołano {service} bez entity_id i usługa nadal działa dla wszystkich skonfigurowanych przestrzeni. Wersja 2.0.0 będzie wymagać jawnego entity_id panelu alarmowego. Zaktualizuj wszystkie automatyzacje lub skrypty korzystające z tej usługi, a następnie odrzuć to powiadomienie."
+        },
+        "service_pin_required": {
+            "title": "Podaj skonfigurowany PIN dla {service}",
+            "description": "Wywołano {service} bez prawidłowego PIN-u dla wpisu konta {entry_title}. Podczas okresu przejściowego wywołanie nadal jest wykonywane. Wersja 2.0.0 będzie wymagać PIN-u, jeśli jest włączony w opcjach Aegis. Podaj go jako tekst w cudzysłowie w code we wszystkich odpowiednich automatyzacjach lub skryptach, a następnie odrzuć to powiadomienie."
         }
     },
     "entity": {
@@ -382,6 +424,7 @@
                         "state": {
                             "alarm": "Alarm",
                             "arm": "Uzbrojony",
+                            "arm_failed": "Uzbrojenie nieudane",
                             "arm_night": "Tryb nocny włączony",
                             "battery_low": "Niski poziom baterii",
                             "co_alarm": "Alarm CO",
@@ -396,7 +439,9 @@
                             "malfunction": "Usterka",
                             "motion": "Ruch",
                             "panic": "Panika",
-                            "tamper": "Sabotaż"
+                            "tamper": "Sabotaż",
+                            "tilt": "Przechylenie",
+                            "vibration": "Wibracja"
                         }
                     }
                 }
@@ -420,6 +465,16 @@
                         }
                     }
                 }
+            },
+            "keypad_access": {
+                "name": "Dostęp",
+                "state_attributes": {
+                    "event_type": {
+                        "state": {
+                            "access": "Karta lub kod"
+                        }
+                    }
+                }
             }
         },
         "binary_sensor": {
@@ -430,10 +485,10 @@
                 "name": "Sieć komórkowa"
             },
             "lid": {
-                "name": "Pokrywa otwarta"
+                "name": "Sabotaż pokrywy"
             },
             "ext_contact": {
-                "name": "Zewnętrzny styk przerwany"
+                "name": "Usterka zewnętrznego styku"
             },
             "ext_alert": {
                 "name": "Alarm zewnętrznego styku"
@@ -500,6 +555,9 @@
             },
             "siren_on_any_tamper": {
                 "name": "Syrena przy sabotażu"
+            },
+            "restore_required": {
+                "name": "Wymagane przywrócenie"
             }
         },
         "sensor": {
@@ -580,8 +638,14 @@
             "night_mode_arm": {
                 "name": "Uzbrajaj w trybie nocnym"
             },
+            "always_active": {
+                "name": "Zawsze aktywny"
+            },
             "chime": {
                 "name": "Gong"
+            },
+            "light_switch_buttons_locked": {
+                "name": "Zablokuj przyciski"
             }
         },
         "number": {
@@ -614,6 +678,19 @@
             }
         },
         "alarm_control_panel": {
+            "space": {
+                "state_attributes": {
+                    "hub_state": {
+                        "name": "Stan według huba"
+                    },
+                    "exit_delay_seconds": {
+                        "name": "Opóźnienie na wyjście"
+                    },
+                    "delay_ends_at": {
+                        "name": "Koniec trwającego opóźnienia"
+                    }
+                }
+            },
             "group": {
                 "name": "Grupa {group_id}"
             }
@@ -710,14 +787,21 @@
         "invalid_alarm_code": {
             "message": "Nieprawidłowy kod alarmu"
         },
+        "alarm_code_locked": {
+            "message": "Zbyt wiele nieprawidłowych kodów alarmu. Poczekaj {minutes} min i spróbuj ponownie."
+        },
         "not_loaded": {
             "message": "Żadne konto Aegis for Ajax nie jest załadowane. Sprawdź integrację na stronie Urządzenia i usługi."
+        },
+        "deactivate_needs_bypass_switch": {
+            "message": "{entity_id} nie jest przełącznikiem „Pominięcie”. Wybierz przełącznik „Pominięcie” tego urządzenia."
         }
     },
     "device_automation": {
         "trigger_type": {
             "alarm": "Alarm",
             "arm": "Uzbrojony",
+            "arm_failed": "Uzbrojenie nieudane",
             "arm_night": "Tryb nocny włączony",
             "battery_low": "Niski poziom baterii",
             "co_alarm": "Alarm CO",
@@ -732,7 +816,9 @@
             "malfunction": "Usterka",
             "motion": "Ruch",
             "panic": "Panika",
-            "tamper": "Sabotaż"
+            "tamper": "Sabotaż",
+            "tilt": "Przechylenie",
+            "vibration": "Wibracja"
         }
     },
     "selector": {
@@ -747,6 +833,7 @@
             "options": {
                 "alarm": "Alarm",
                 "arm": "Uzbrojony",
+                "arm_failed": "Uzbrojenie nieudane",
                 "arm_night": "Tryb nocny włączony",
                 "battery_low": "Niski poziom baterii",
                 "co_alarm": "Alarm CO",
@@ -761,7 +848,15 @@
                 "malfunction": "Usterka",
                 "motion": "Ruch",
                 "panic": "Panika",
-                "tamper": "Sabotaż"
+                "tamper": "Sabotaż",
+                "tilt": "Przechylenie",
+                "vibration": "Wibracja"
+            }
+        },
+        "deactivate_mode": {
+            "options": {
+                "permanently": "Na stałe",
+                "once": "Jednorazowo, do najbliższego rozbrojenia"
             }
         }
     },

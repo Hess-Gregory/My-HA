@@ -7,12 +7,18 @@
                 "data": {
                     "email": "E-mail",
                     "password": "Parolă",
-                    "app_label": "Etichetă aplicație (numele aplicației co-branded)"
+                    "app_label": "Etichetă aplicație (numele aplicației co-branded)",
+                    "account_role": "Rol cont",
+                    "primary_entry_id": "Cont Aegis principal",
+                    "account_label": "Etichetă cont de comenzi"
                 },
                 "data_description": {
                     "email": "Adresa de e-mail cu care te conectezi în aplicația Ajax.",
                     "password": "Parola contului Ajax. Home Assistant păstrează doar un hash al ei.",
-                    "app_label": "Aplicația căreia îi aparține contul: Ajax sau o aplicație co-branded. Vezi README dacă nu ești sigur."
+                    "app_label": "Aplicația căreia îi aparține contul: Ajax sau o aplicație co-branded. Vezi README dacă nu ești sigur.",
+                    "account_role": "Păstrează contul principal obișnuit sau adaugă un cont doar pentru comenzi, care partajează starea cu un cont principal selectat.",
+                    "primary_entry_id": "Selectează contul Aegis principal existent ale cărui spații partajate pot fi controlate de acest cont.",
+                    "account_label": "O etichetă scurtă afișată pe panoul de alarmă suplimentar."
                 }
             },
             "2fa": {
@@ -37,7 +43,7 @@
             },
             "reconfigure": {
                 "title": "Reconfigurare Aegis for Ajax",
-                "description": "Actualizați datele de autentificare.",
+                "description": "Actualizați datele de autentificare. Apoi puteți schimba spațiile incluse în această intrare.",
                 "data": {
                     "email": "E-mail",
                     "password": "Parolă",
@@ -84,15 +90,19 @@
             "invalid_auth": "E-mail sau parolă invalide.",
             "invalid_totp": "Cod TOTP invalid. Vă rugăm să încercați din nou.",
             "cannot_connect": "Nu se poate conecta la serverele Ajax.",
-            "client_rejected": "Ajax respinge această versiune de Aegis for Ajax. Actualizează integrarea în HACS, repornește Home Assistant și încearcă din nou.",
-            "unknown": "A apărut o eroare neașteptată."
+            "client_rejected": "Ajax respinge această versiune de Aegis for Ajax. Actualizează integrarea, repornește Home Assistant și încearcă din nou.",
+            "unknown": "A apărut o eroare neașteptată.",
+            "primary_account_required": "Selectează un cont Aegis principal existent.",
+            "account_label_required": "Introdu o etichetă pentru acest cont de comenzi.",
+            "spaces_must_match_primary": "Selectează doar spații ale contului principal.",
+            "spaces_used_by_commands_account": "Un cont de comenzi folosește un spațiu pe care l-ați eliminat. Eliminați mai întâi acel spațiu din contul de comenzi. Dacă este singurul spațiu al acelui cont, ștergeți contul."
         },
         "abort": {
             "already_configured": "Acest cont este deja configurat.",
             "account_locked": "Contul este blocat. Vă rugăm să încercați mai târziu.",
             "reauth_successful": "Reautentificare reușită.",
             "already_in_progress": "Configurarea este deja în curs. Finalizați sau anulați fluxul existent.",
-            "reconfigure_successful": "Datele de autentificare au fost actualizate cu succes.",
+            "reconfigure_successful": "Modificările au fost salvate.",
             "cannot_connect": "Nu se poate conecta la serverele Ajax."
         }
     },
@@ -108,6 +118,7 @@
                     "cloud_video": "Vizualizare live prin cloud pentru camerele video (experimental)",
                     "use_pin_code": "Necesită cod PIN pentru armare/dezarmare",
                     "pin_code": "Cod PIN",
+                    "arm_requires_pin": "Necesită PIN-ul și pentru armare",
                     "fcm_project_id": "ID proiect FCM (pentru notificări push)",
                     "fcm_app_id": "ID aplicație FCM",
                     "fcm_api_key": "Cheie API FCM",
@@ -124,6 +135,7 @@
                 "data_description": {
                     "bypass_switches": "Comutatoarele de excludere permit dezactivarea unui dispozitiv înainte de armare. „Auto” le creează doar dacă contul tău Ajax are permisiunea de a dezactiva dispozitive.",
                     "expose_arm_home": "Adaugă un mod Armare acasă în panoul de alarmă. Reproduce modul de noapte și este necesar în principal pentru Amazon Alexa sau Nabu Casa Cloud. Dezactivează pentru a ascunde butonul duplicat dacă nu le folosești.",
+                    "arm_requires_pin": "Dezactivat: armarea se face dintr-o atingere, iar PIN-ul se cere doar la dezarmare. Se aplică doar cu opțiunea cod PIN activă.",
                     "delay_panel_states": "Când este activă, panoul de alarmă afișează \"arming\" cât timp hub-ul rulează \"Întârzierea la ieșire\" a unui detector și \"pending\" cât timp rulează o \"Întârziere la intrare\", ambele pe baza semnalelor hub-ului însuși, nu ale unui temporizator al nostru. Detectoarele fără întârziere (alarmă instantanee) sunt deja active în timpul \"arming\". Automatizările care așteaptă \"armed_away\" se vor declanșa când întârzierea de ieșire se încheie. Starea brută a hub-ului rămâne în atributul \"hub_state\".",
                     "cloud_video": "Adaugă o cameră de vizualizare live pentru fiecare cameră video Ajax, transmisă prin cloudul Ajax așa cum face aplicația când ești plecat de acasă, deci funcționează și când Home Assistant nu este în rețeaua camerei. Experimental: s-ar putea să nu funcționeze încă cu toate camerele. Fiecare vizualizare deschide o sesiune video; nu rulează nimic cât timp nu privește nimeni.",
                     "disable_push_warning": "Activează dacă rulezi intenționat fără push. Ascunde memento-ul recurent „FCM neconfigurat” și cardul de reparație. Evenimentele în timp real (sonerie, armare/dezarmare, alarmă, mișcare) tot nu vor ajunge în Home Assistant până nu configurezi FCM.",
@@ -153,6 +165,10 @@
                 "entity_id": {
                     "name": "Entitate",
                     "description": "Panoul de alarmă de armat forțat. Dacă este omis, armează toate panourile."
+                },
+                "code": {
+                    "name": "PIN alarmă",
+                    "description": "PIN-ul din opțiunile Aegis, dacă este activat. Opțional în perioada de tranziție: un cod lipsă sau invalid produce doar un avertisment de reparare."
                 }
             }
         },
@@ -163,6 +179,10 @@
                 "entity_id": {
                     "name": "Entitate",
                     "description": "Panoul de alarmă de armat forțat. Dacă este omis, armează toate panourile."
+                },
+                "code": {
+                    "name": "PIN alarmă",
+                    "description": "PIN-ul din opțiunile Aegis, dacă este activat. Opțional în perioada de tranziție: un cod lipsă sau invalid produce doar un avertisment de reparare."
                 }
             }
         },
@@ -170,6 +190,10 @@
             "name": "Dezarmează modul de noapte",
             "description": "Iese din modul de noapte lăsând armate grupurile armate independent (mod plecat). Spre deosebire de o dezarmare totală, dezactivează doar grupurile în modul de noapte — operațiunea nativă Ajax „dezarmează modul de noapte\".",
             "fields": {
+                "code": {
+                    "name": "PIN alarmă",
+                    "description": "PIN din opțiunile Aegis. Obligatoriu când PIN-ul este activat: un cod lipsă sau greșit este refuzat, ca la o dezarmare obișnuită."
+                },
                 "entity_id": {
                     "name": "Entitate",
                     "description": "Entitatea panoului de alarmă pentru spațiul care va fi dezarmat din modul de noapte. Dacă este omis, se aplică tuturor panourilor."
@@ -267,6 +291,16 @@
                     "description": "Necesar când este configurat mai mult de un cont Aegis."
                 }
             }
+        },
+        "deactivate_device": {
+            "name": "Dezactivează dispozitivul",
+            "description": "Scoate un dispozitiv din alarmă, la fel ca întrerupătorul său „Excludere”, cu alegerea duratei: până îl reactivează cineva sau doar până la următoarea dezarmare.",
+            "fields": {
+                "mode": {
+                    "name": "Mod",
+                    "description": "„O dată” durează până la următoarea dezarmare, apoi dispozitivul revine singur. „Permanent” este ceea ce face întrerupătorul când este pornit."
+                }
+            }
         }
     },
     "issues": {
@@ -288,7 +322,7 @@
         },
         "client_rejected": {
             "title": "Ajax respinge această versiune de Aegis for Ajax",
-            "description": "Serverele Ajax nu mai acceptă cereri de la această versiune a integrării, așa că nu se poate autentifica, nu poate actualiza stările și nu poate trimite comenzi. Contul și datele tale de autentificare sunt în regulă. Actualizează Aegis for Ajax în HACS la cea mai nouă versiune și repornește Home Assistant. Această reparație dispare singură când Ajax acceptă din nou integrarea."
+            "description": "Serverele Ajax nu mai acceptă cereri de la această versiune a integrării, așa că nu se poate autentifica, nu poate actualiza stările și nu poate trimite comenzi. Contul și datele tale de autentificare sunt în regulă. Actualizează Aegis for Ajax la cea mai nouă versiune și repornește Home Assistant. Această reparație dispare singură când Ajax acceptă din nou integrarea."
         },
         "fcm_credentials_invalid": {
             "title": "Notificarile push dezactivate - credentiale FCM respinse",
@@ -357,6 +391,14 @@
         "pin_code_update": {
             "title": "Setează din nou PIN-ul alarmei",
             "description": "PIN-ul alarmei pentru acest cont este salvat într-un format mai vechi. Deschide opțiunile integrării și introdu din nou PIN-ul pentru a-l actualiza. Între timp funcționează în continuare."
+        },
+        "service_target_required": {
+            "title": "Adăugați o țintă pentru {service}",
+            "description": "{service} a fost apelat fără entity_id și se execută în continuare pentru toate spațiile configurate. Versiunea 2.0.0 va necesita un entity_id explicit al panoului de alarmă. Actualizați toate automatizările sau scripturile care folosesc acest serviciu, apoi închideți această notificare."
+        },
+        "service_pin_required": {
+            "title": "Furnizați PIN-ul configurat pentru {service}",
+            "description": "{service} a fost apelat fără un PIN valid pentru intrarea de cont {entry_title}. Apelul se execută în continuare în această perioadă de tranziție. Versiunea 2.0.0 va necesita PIN-ul dacă este activat în opțiunile Aegis. Furnizați-l ca șir între ghilimele în code în toate automatizările sau scripturile afectate, apoi închideți această notificare."
         }
     },
     "entity": {
@@ -382,6 +424,7 @@
                         "state": {
                             "alarm": "Alarma",
                             "arm": "Armat",
+                            "arm_failed": "Armare eșuată",
                             "arm_night": "Mod noapte activat",
                             "battery_low": "Baterie slaba",
                             "co_alarm": "Alarma CO",
@@ -396,7 +439,9 @@
                             "malfunction": "Defectiune",
                             "motion": "Miscare",
                             "panic": "Panica",
-                            "tamper": "Sabotaj"
+                            "tamper": "Sabotaj",
+                            "tilt": "Înclinare",
+                            "vibration": "Vibrație"
                         }
                     }
                 }
@@ -420,6 +465,16 @@
                         }
                     }
                 }
+            },
+            "keypad_access": {
+                "name": "Acces",
+                "state_attributes": {
+                    "event_type": {
+                        "state": {
+                            "access": "Card sau cod"
+                        }
+                    }
+                }
             }
         },
         "binary_sensor": {
@@ -430,10 +485,10 @@
                 "name": "Rețea celulară conectată"
             },
             "lid": {
-                "name": "Capac deschis"
+                "name": "Sabotaj capac"
             },
             "ext_contact": {
-                "name": "Contact extern deschis"
+                "name": "Defecțiune contact extern"
             },
             "ext_alert": {
                 "name": "Alertă contact extern"
@@ -500,6 +555,9 @@
             },
             "siren_on_any_tamper": {
                 "name": "Sirenă la sabotaj"
+            },
+            "restore_required": {
+                "name": "Restabilire necesară"
             }
         },
         "sensor": {
@@ -580,8 +638,14 @@
             "night_mode_arm": {
                 "name": "Armare în modul de noapte"
             },
+            "always_active": {
+                "name": "Întotdeauna activ"
+            },
             "chime": {
                 "name": "Sonerie"
+            },
+            "light_switch_buttons_locked": {
+                "name": "Blochează butoanele"
             }
         },
         "number": {
@@ -614,6 +678,19 @@
             }
         },
         "alarm_control_panel": {
+            "space": {
+                "state_attributes": {
+                    "hub_state": {
+                        "name": "Stare conform hubului"
+                    },
+                    "exit_delay_seconds": {
+                        "name": "Întârziere la ieșire"
+                    },
+                    "delay_ends_at": {
+                        "name": "Sfârșitul întârzierii în curs"
+                    }
+                }
+            },
             "group": {
                 "name": "Grupul {group_id}"
             }
@@ -710,14 +787,21 @@
         "invalid_alarm_code": {
             "message": "Cod de alarmă invalid"
         },
+        "alarm_code_locked": {
+            "message": "Prea multe coduri de alarmă greșite. Așteaptă {minutes} min și încearcă din nou."
+        },
         "not_loaded": {
             "message": "Niciun cont Aegis for Ajax nu este încărcat. Verifică integrarea în pagina Dispozitive și servicii."
+        },
+        "deactivate_needs_bypass_switch": {
+            "message": "{entity_id} nu este un întrerupător „Excludere”. Alege întrerupătorul „Excludere” al dispozitivului."
         }
     },
     "device_automation": {
         "trigger_type": {
             "alarm": "Alarma",
             "arm": "Armat",
+            "arm_failed": "Armare eșuată",
             "arm_night": "Mod noapte activat",
             "battery_low": "Baterie slaba",
             "co_alarm": "Alarma CO",
@@ -732,7 +816,9 @@
             "malfunction": "Defectiune",
             "motion": "Miscare",
             "panic": "Panica",
-            "tamper": "Sabotaj"
+            "tamper": "Sabotaj",
+            "tilt": "Înclinare",
+            "vibration": "Vibrație"
         }
     },
     "selector": {
@@ -747,6 +833,7 @@
             "options": {
                 "alarm": "Alarma",
                 "arm": "Armat",
+                "arm_failed": "Armare eșuată",
                 "arm_night": "Mod noapte activat",
                 "battery_low": "Baterie slaba",
                 "co_alarm": "Alarma CO",
@@ -761,7 +848,15 @@
                 "malfunction": "Defectiune",
                 "motion": "Miscare",
                 "panic": "Panica",
-                "tamper": "Sabotaj"
+                "tamper": "Sabotaj",
+                "tilt": "Înclinare",
+                "vibration": "Vibrație"
+            }
+        },
+        "deactivate_mode": {
+            "options": {
+                "permanently": "Permanent",
+                "once": "O dată, până la următoarea dezarmare"
             }
         }
     },

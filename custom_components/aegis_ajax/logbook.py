@@ -19,6 +19,7 @@ LOGBOOK_ENTRY_MESSAGE = "message"
 _EVENT_DESCRIPTIONS: dict[str, str] = {
     "alarm": "Alarm triggered (via {device_name})",
     "arm": "Armed (via {device_name})",
+    "arm_failed": "Arming failed (via {device_name})",
     "arm_night": "Night mode armed (via {device_name})",
     "battery_low": "Battery low ({device_name})",
     "co_alarm": "CO alarm ({device_name})",
@@ -34,6 +35,8 @@ _EVENT_DESCRIPTIONS: dict[str, str] = {
     "motion": "Motion detected ({device_name})",
     "panic": "Panic ({device_name})",
     "tamper": "Tamper ({device_name})",
+    "tilt": "Tilt ({device_name})",
+    "vibration": "Vibration ({device_name})",
 }
 
 # #387: Ajax reports arming-despite-a-fault as its own qualifier
@@ -48,6 +51,41 @@ _EVENT_DESCRIPTIONS: dict[str, str] = {
 # haven't seen yet is covered on arrival; every tag Ajax uses for this shares
 # it. Appended rather than folded into the templates above so the marker is
 # independent of which arm description was chosen.
+# Arm/disarm entries are named after who did it (#659): the activity view
+# shows only the entry name as the cause of the panel change ("By Ana"),
+# never the message.
+_ACTOR_MESSAGES: dict[str, str] = {
+    "arm": "armed",
+    "arm_night": "armed night mode",
+    "disarm": "disarmed",
+    "disarm_night": "disarmed night mode",
+}
+
+# How it was done, appended to that name ("Ana (app)"): the push's source type
+# says it, and the same person can arm from the app, with a card or by code.
+# Matched by prefix so the model variants (KEYPAD_PLUS, KEYBOARD_FIBRA,
+# SPACE_CONTROL_S…) are covered; a type not listed adds nothing.
+_ACTOR_METHODS: tuple[tuple[str, str], ...] = (
+    ("SPACE_MEMBER", "app"),
+    ("USER", "app"),
+    ("ACCESS_CARD", "card or tag"),
+    ("ACCESS_CODE", "code"),
+    ("ACCESS_RRU_CODE", "code"),
+    ("KEYPAD", "keypad"),
+    ("KEYBOARD", "keypad"),
+    ("SPACE_CONTROL", "keyfob"),
+    ("SCENARIO", "scenario"),
+    ("SPACE_SCENARIO", "scenario"),
+    ("SCHEDULE", "schedule"),
+)
+
+
+def _actor_method(device_type: object) -> str | None:
+    if not isinstance(device_type, str):
+        return None
+    return next((label for prefix, label in _ACTOR_METHODS if device_type.startswith(prefix)), None)
+
+
 _MALFUNCTION_TAG_SUFFIX = "_with_malfunctions"
 _MALFUNCTION_SUFFIX = " — with malfunctions"
 
@@ -63,20 +101,27 @@ def async_describe_events(
     def async_describe_aegis_event(event: Event) -> dict[str, str]:
         data: dict[str, Any] = dict(event.data)
         event_type: str = data.get("event_type", "unknown")
-        device_name: str = data.get("device_name", "Unknown device")
+        actor: str | None = data.get("device_name") or None
+        device_name: str = actor or "Unknown device"
         room_name: str | None = data.get("room_name")
 
         raw_tag = data.get("raw_tag")
 
-        template = _EVENT_DESCRIPTIONS.get(event_type, "Security event: {device_name}")
-        message = template.format(device_name=device_name)
+        name = "Aegis"
+        if actor and event_type in _ACTOR_MESSAGES:
+            method = _actor_method(data.get("device_type"))
+            name = f"{actor} ({method})" if method else actor
+            message = _ACTOR_MESSAGES[event_type]
+        else:
+            template = _EVENT_DESCRIPTIONS.get(event_type, "Security event: {device_name}")
+            message = template.format(device_name=device_name)
         if room_name:
             message += f" ({room_name})"
         if isinstance(raw_tag, str) and raw_tag.endswith(_MALFUNCTION_TAG_SUFFIX):
             message += _MALFUNCTION_SUFFIX
 
         return {
-            LOGBOOK_ENTRY_NAME: "Aegis",
+            LOGBOOK_ENTRY_NAME: name,
             LOGBOOK_ENTRY_MESSAGE: message,
         }
 

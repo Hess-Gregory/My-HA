@@ -364,3 +364,124 @@ remove_product_in_shopping_list:
 sync_calendar:
   name: Sync Calendar
   description: Triggers an immediate sync of the Grocy calendar from the iCal feed. Useful when you've made changes in Grocy and want them reflected in Home Assistant without waiting for the automatic sync interval.
+
+inventory_product:
+  name: Inventory Product
+  description: Sets the stock amount of a product to the amount that you counted. Grocy adds or removes stock to get this amount.
+  fields:
+    product_id:
+      name: Product Id
+      example: '3'
+      required: true
+      description: The id of the product
+      selector:
+        text:
+    new_amount:
+      name: New Amount
+      example: 4
+      required: true
+      description: The total amount in stock after the inventory, in the stock unit of the product
+      selector:
+        number:
+          min: 0
+          max: 100000
+          mode: box
+    best_before_date:
+      name: Best Before Date
+      example: '2026-12-31'
+      description: The best before date of the stock that is added
+      selector:
+        date:
+    location_id:
+      name: Location Id
+      example: '1'
+      description: The id of the location of the stock that is added
+      selector:
+        text:
+    price:
+      name: Price
+      example: 1.99
+      description: The price per stock unit of the stock that is added
+      selector:
+        text:
+
+reschedule_chore:
+  name: Reschedule Chore
+  description: Moves the next execution of a chore to another time. Without a time, the rescheduling is removed and Grocy calculates the next execution again.
+  fields:
+    chore_id:
+      name: Chore Id
+      example: '3'
+      required: true
+      description: The id of the chore
+      selector:
+        text:
+    rescheduled_date:
+      name: Next Execution
+      example: '2026-11-20 10:00:00'
+      description: The new time of the next execution, in Home Assistant local time. Leave empty to remove the rescheduling.
+      selector:
+        datetime:
+    assigned_to:
+      name: Assigned To User Id
+      example: '1'
+      description: The id of the Grocy user who does the rescheduled execution
+      selector:
+        text:
+
+scan_barcode:
+  name: Scan Barcode
+  description: Adds, consumes or opens the product with this barcode, or only looks it up. Returns the product with its stock amount after the change, for example to show it on a display.
+  fields:
+    barcode:
+      name: Barcode
+      example: '4105250022331'
+      required: true
+      description: The barcode of the product, or a Grocy label code such as grcy:p:12
+      selector:
+        text:
+    mode:
+      name: Mode
+      example: consume
+      required: true
+      description: What to do with the product. Lookup changes nothing.
+      selector:
+        select:
+          options:
+            - add
+            - consume
+            - open
+            - lookup
+    amount:
+      name: Amount
+      example: 1
+      default: 1
+      description: The amount to add, consume or open, in the stock unit of the product
+      selector:
+        number:
+          min: 0
+          max: 100000
+          step: any
+          mode: box
+    price:
+      name: Price
+      example: 1.99
+      description: Only for add. The price per stock unit. Without a price, Grocy stores no price.
+      selector:
+        number:
+          min: 0
+          max: 100000
+          step: any
+          mode: box
+    best_before_date:
+      name: Best Before Date
+      example: '2026-12-31'
+      description: Only for add. Without a date, Grocy uses the default of the product.
+      selector:
+        date:
+    spoiled:
+      name: Spoiled
+      default: false
+      description: Only for consume. The product was spoiled, not used.
+      selector:
+        boolean:

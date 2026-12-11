@@ -518,6 +518,8 @@ class SHCWalkTestButton(SHCEntity, ButtonEntity):  # type: ignore[misc]
     Pressing starts the test; a separate stop button is also created.
     """
 
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
     _attr_translation_key = "walk_test"
 
     def __init__(self, device: SHCDevice, entry_id: str) -> None:
@@ -546,6 +548,8 @@ class SHCWalkTestStopButton(SHCEntity, ButtonEntity):  # type: ignore[misc]
     Stops an in-progress walk test by sending WALK_STATE_STOP to the
     WalkTest service.  Only created when the WalkTest service is present.
     """
+
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
 
     _attr_translation_key = "walk_test_stop"
 
@@ -576,6 +580,8 @@ class SHCDetectionTestButton(SHCEntity, ButtonEntity):  # type: ignore[misc]
     created when the device carries that service (supports_detection_test).
     """
 
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
     _attr_translation_key = "detection_test"
 
     def __init__(self, device: SHCDevice, entry_id: str) -> None:
@@ -600,6 +606,8 @@ class SHCDetectionTestButton(SHCEntity, ButtonEntity):  # type: ignore[misc]
 
 class SHCDetectionTestStopButton(SHCEntity, ButtonEntity):  # type: ignore[misc]
     """Button that stops an in-progress detection (walk) test."""
+
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
 
     _attr_translation_key = "detection_test_stop"
 
@@ -653,6 +661,7 @@ class DimmerPreviewMaxButton(SHCEntity, ButtonEntity):  # type: ignore[misc]
 
     _attr_entity_category = EntityCategory.CONFIG
     _attr_translation_key = "preview_max_brightness"
+    _attr_entity_registry_enabled_default = False
 
     def __init__(self, device: SHCDevice, entry_id: str) -> None:
         """Initialize the dimmer preview-max brightness button."""
@@ -678,6 +687,7 @@ class DimmerPreviewMinButton(SHCEntity, ButtonEntity):  # type: ignore[misc]
 
     _attr_entity_category = EntityCategory.CONFIG
     _attr_translation_key = "preview_min_brightness"
+    _attr_entity_registry_enabled_default = False
 
     def __init__(self, device: SHCDevice, entry_id: str) -> None:
         """Initialize the dimmer preview-min brightness button."""
@@ -876,12 +886,12 @@ class SHCIntrusionAlarmMuteButton(ButtonEntity):  # type: ignore[misc]
         runs second and would otherwise silently overwrite the already
         -translated name with the untranslated literal.
         """
-        info = DeviceInfo(
-            identifiers={(DOMAIN, self._device.id)},
-            translation_key="intrusion_system",
-            manufacturer=self._device.manufacturer,
-            model=self._device.device_model,
-        )
+        info: dict[str, Any] = {
+            "identifiers": {(DOMAIN, self._device.id)},
+            "translation_key": "intrusion_system",
+            "manufacturer": self._device.manufacturer,
+            "model": self._device.device_model,
+        }
         root_device_id = self._device.root_device_id
         # boschshcpy may render the hub identifier and a device's
         # root_device_id differently, so the lookup can miss; link only
@@ -899,7 +909,7 @@ class SHCIntrusionAlarmMuteButton(ButtonEntity):  # type: ignore[misc]
                 root_device_id,
                 self._device.id,
             )
-        return info
+        return DeviceInfo(**info)  # type: ignore[typeddict-item]
 
     async def async_press(self) -> None:
         """Mute the active intrusion alarm."""
@@ -929,14 +939,14 @@ class SHCWaterAlarmMuteButton(ButtonEntity):  # type: ignore[misc]
     @property
     def device_info(self) -> DeviceInfo:
         """Return the device info (its own virtual device, linked to the SHC)."""
-        info = DeviceInfo(
-            identifiers={(DOMAIN, self._device.id)},
+        info: dict[str, Any] = {
+            "identifiers": {(DOMAIN, self._device.id)},
             # #393: this device's raw name ("Water Alarm System") is a
             # hardcoded literal in boschshcpy, not user-customizable.
-            translation_key="water_alarm_system",
-            manufacturer=self._device.manufacturer,
-            model=self._device.device_model,
-        )
+            "translation_key": "water_alarm_system",
+            "manufacturer": self._device.manufacturer,
+            "model": self._device.device_model,
+        }
         root_device_id = self._device.root_device_id
         # boschshcpy may render the hub identifier and a device's
         # root_device_id differently, so the lookup can miss; link only
@@ -954,7 +964,7 @@ class SHCWaterAlarmMuteButton(ButtonEntity):  # type: ignore[misc]
                 root_device_id,
                 self._device.id,
             )
-        return info
+        return DeviceInfo(**info)  # type: ignore[typeddict-item]
 
     async def async_press(self) -> None:
         """Mute the active water alarm."""

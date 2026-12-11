@@ -21,8 +21,11 @@ from custom_components.aegis_ajax.const import (
     BYPASS_SWITCHES_ALWAYS,
     BYPASS_SWITCHES_NEVER,
     CONF_BYPASS_SWITCHES,
+    DEACTIVATE_MODE_ONCE,
     DEFAULT_BYPASS_SWITCHES,
     DOMAIN,
+    LIGHT_SWITCH_BUTTON_LOCK_DEVICE_TYPES,
+    LIGHT_SWITCH_BUTTONS_LOCKED_BIT,
 )
 from custom_components.aegis_ajax.coordinator import AjaxCobrandedCoordinator
 from custom_components.aegis_ajax.device_handlers import capabilities_for
@@ -63,6 +66,9 @@ SWITCH_DEVICE_TYPES: dict[str, int] = {
     "light_switch_two_gang": 2,
     "light_switch_two_channel_two_way": 2,
     "light_switch_four_way_na": 4,
+    # #600: two relays + two logical outputs; which ids are the relays is
+    # still unconfirmed, so all four are exposed for the reporter to map.
+    "transmitter_fibra_four_channels_two_relays_two_logical": 4,
 }
 
 
@@ -131,14 +137,21 @@ async def async_setup_entry(
                     device_type=device.device_type,
                 )
             )
-        if capabilities_for(device).has_night_mode_arm:
+        if device.device_type in LIGHT_SWITCH_BUTTON_LOCK_DEVICE_TYPES:
             entities.append(
-                AjaxNightModeArmSwitch(
+                AjaxLightSwitchButtonLockSwitch(coordinator=coordinator, device_id=device_id)
+            )
+        if capabilities_for(device).has_night_mode_arm:
+            # "Always active" (#689) sits in the same arming settings as
+            # "Arm in night mode", on the same detectors.
+            entities.extend(
+                switch_class(
                     coordinator=coordinator,
                     device_id=device_id,
                     hub_id=device.hub_id,
                     device_type=device.device_type,
                 )
+                for switch_class in (AjaxNightModeArmSwitch, AjaxAlwaysActiveSwitch)
             )
     # One hub-wide Chime switch per hub that exposes the feature (#239). Hubs
     # that don't report a Chime status (UNSPECIFIED) get none.
@@ -303,8 +316,9 @@ class AjaxBypassSwitch(CoordinatorEntity[AjaxCobrandedCoordinator], SwitchEntity
     the snapshot's `bypassed` flag False (#338). Reading only that flag showed
     a disabled sensor as live protection.
 
-    Writing goes out as the permanent ("engineering") deactivation; the
-    granular mode in force is exposed as the `deactivation_kinds` attribute.
+    Turning it on writes the permanent ("engineering") deactivation; the
+    `deactivate_device` action can ask for the one-time one instead (#694).
+    The mode in force is exposed as the `deactivation_kinds` attribute.
     **Both directions are honoured** — see `DevicesApi._device_bypass` for why
     the enum value that clears a deactivation is not the one its name suggests,
     and why sending the wrong one looked like the hub ignoring us (#338).
@@ -365,14 +379,24 @@ class AjaxBypassSwitch(CoordinatorEntity[AjaxCobrandedCoordinator], SwitchEntity
         await self._set_bypass(enable=True)
 
     async def async_turn_off(self, **kwargs: object) -> None:
-        await self._set_bypass(enable=False)
+        # A one-time deactivation is cleared with its own value, as in the
+        # Ajax app; everything else with the permanent one.
+        device = self._device
+        kinds = device_deactivation_kinds(device) if device is not None else []
+        once = bool(kinds) and all(kind.startswith("one_time") for kind in kinds)
+        await self._set_bypass(enable=False, once=once)
 
-    async def _set_bypass(self, *, enable: bool) -> None:
+    async def async_deactivate(self, mode: str) -> None:
+        """The `deactivate_device` action: like turning on, with a choice of mode (#694)."""
+        await self._set_bypass(enable=True, once=mode == DEACTIVATE_MODE_ONCE)
+
+    async def _set_bypass(self, *, enable: bool, once: bool = False) -> None:
         cmd = DeviceCommand.bypass(
             hub_id=self._hub_id,
             device_id=self._device_id,
             device_type=self._device_type,
             enable=enable,
+            once=once,
         )
         await async_send_device_command(self.coordinator, cmd)
         # The hub can accept this command and apply nothing (#338), so the
@@ -399,6 +423,10 @@ class AjaxNightModeArmSwitch(CoordinatorEntity[AjaxCobrandedCoordinator], Switch
     _attr_translation_key = "night_mode_arm"
     _attr_entity_category = EntityCategory.CONFIG
     _attr_entity_registry_enabled_default = False
+    # What a subclass for another arming setting changes (#689).
+    _status_key = "armed_in_night_mode"
+    _command = staticmethod(DeviceCommand.set_night_mode_arm)
+    _armed_error_key: str | None = "night_mode_arm_while_armed"
 
     def __init__(
         self,
@@ -411,7 +439,7 @@ class AjaxNightModeArmSwitch(CoordinatorEntity[AjaxCobrandedCoordinator], Switch
         self._device_id = device_id
         self._hub_id = hub_id
         self._device_type = device_type
-        self._attr_unique_id = f"aegis_ajax_{device_id}_night_mode_arm"
+        self._attr_unique_id = f"aegis_ajax_{device_id}_{self._attr_translation_key}"
         device = coordinator.devices.get(device_id)
         if device:
             self._attr_device_info = build_device_info(
@@ -428,7 +456,7 @@ class AjaxNightModeArmSwitch(CoordinatorEntity[AjaxCobrandedCoordinator], Switch
         device = self.coordinator.devices.get(self._device_id)
         if device is None:
             return None
-        return bool(device.statuses.get("armed_in_night_mode"))
+        return bool(device.statuses.get(self._status_key))
 
     async def async_turn_on(self, **kwargs: object) -> None:
         await self._set(enable=True)
@@ -437,7 +465,7 @@ class AjaxNightModeArmSwitch(CoordinatorEntity[AjaxCobrandedCoordinator], Switch
         await self._set(enable=False)
 
     async def _set(self, *, enable: bool) -> None:
-        cmd = DeviceCommand.set_night_mode_arm(
+        cmd = self._command(
             hub_id=self._hub_id,
             device_id=self._device_id,
             device_type=self._device_type,
@@ -448,11 +476,86 @@ class AjaxNightModeArmSwitch(CoordinatorEntity[AjaxCobrandedCoordinator], Switch
         except HomeAssistantError as err:
             # The hub refuses settings changes on an armed detector. Say so
             # plainly, and as a user error so HA doesn't log a traceback.
-            if err.translation_key == "command_hub_wrong_state":
+            if self._armed_error_key and err.translation_key == "command_hub_wrong_state":
                 raise ServiceValidationError(
-                    translation_domain=DOMAIN, translation_key="night_mode_arm_while_armed"
+                    translation_domain=DOMAIN, translation_key=self._armed_error_key
                 ) from err
             raise
+
+
+class AjaxAlwaysActiveSwitch(AjaxNightModeArmSwitch):
+    """A detector's "Always active" setting (#689).
+
+    `on` = the detector raises alarms at all times, also while the system is
+    disarmed. Same stored hub setting the Ajax app edits, same request and
+    permission as "Arm in Night Mode", and disabled by default for the same
+    reason reversed: turning it on makes a detector alarm in a disarmed home.
+
+    The state is the device stream's `always_active` status. Whether the hub
+    refuses the change while armed is not known, so its own message is shown.
+    """
+
+    _attr_translation_key = "always_active"
+    _status_key = "always_active"
+    _command = staticmethod(DeviceCommand.set_always_active)
+    _armed_error_key = None
+
+    async def _set(self, *, enable: bool) -> None:
+        # A MultiTransmitter wired input keeps this setting elsewhere and the
+        # hub refuses the request the other detectors take.
+        if self._device_type == "wire_input_mt":
+            await self.coordinator.async_set_wire_input_always_active(
+                self._device_id, enable=enable
+            )
+            return
+        await super()._set(enable=enable)
+
+
+class AjaxLightSwitchButtonLockSwitch(CoordinatorEntity[AjaxCobrandedCoordinator], SwitchEntity):
+    """A LightSwitch's "Lock switch buttons" setting (#641).
+
+    `on` = the touch buttons on the wall do nothing, while the light still
+    works from the Ajax app and Home Assistant. One setting per device, so it
+    covers every gang. The state is the hub's own report (HTS key 0x34), read
+    from the stream that's already open; the switch stays unavailable until
+    the hub has reported it, because a write needs the current byte.
+    """
+
+    _attr_has_entity_name = True
+    _attr_translation_key = "light_switch_buttons_locked"
+    _attr_entity_category = EntityCategory.CONFIG
+
+    def __init__(self, coordinator: AjaxCobrandedCoordinator, device_id: str) -> None:
+        super().__init__(coordinator)
+        self._device_id = device_id
+        self._attr_unique_id = f"aegis_ajax_{device_id}_buttons_locked"
+        device = coordinator.devices.get(device_id)
+        if device:
+            self._attr_device_info = build_device_info(
+                device, coordinator.rooms, via_device_id=coordinator.hub_registry_id(device.hub_id)
+            )
+
+    @property
+    def available(self) -> bool:
+        device = self.coordinator.devices.get(self._device_id)
+        return (
+            device is not None
+            and device.is_online
+            and self._device_id in self.coordinator.light_switch_settings
+        )
+
+    @property
+    def is_on(self) -> bool | None:
+        value = self.coordinator.light_switch_settings.get(self._device_id)
+        if value is None:
+            return None
+        return bool(value & LIGHT_SWITCH_BUTTONS_LOCKED_BIT)
+
+    async def async_turn_on(self, **kwargs: object) -> None:
+        await self.coordinator.async_set_light_switch_buttons_locked(self._device_id, locked=True)
+
+    async def async_turn_off(self, **kwargs: object) -> None:
+        await self.coordinator.async_set_light_switch_buttons_locked(self._device_id, locked=False)
 
 
 class AjaxChimeSwitch(CoordinatorEntity[AjaxCobrandedCoordinator], SwitchEntity):

@@ -31,6 +31,7 @@ from .const import (
     HYUNDAI_API_URL_BASE,
     SeatSettings,
 )
+from .util import tire_pressure_from_bluelink_lamps
 from .util_http import request_with_logging_bluelink
 
 _LOGGER = logging.getLogger(__name__)
@@ -84,7 +85,7 @@ def _parse_supported_levels(supported_levels_str: str) -> dict:
 _seat_level_mappings: dict[str, dict] = {}
 
 
-def _get_heating1_value(steering_wheel_heat: int, heating: bool) -> int:
+def _get_heating1_value(steering_wheel_heat: int | None, heating: bool) -> int:
     """Calculate heating1 API value from steering wheel and heating settings.
 
     Hyundai BlueLink API heating1 values:
@@ -93,6 +94,7 @@ def _get_heating1_value(steering_wheel_heat: int, heating: bool) -> int:
     - 3 = Steering Wheel Only (USA only)
     - 4 = Steering Wheel + Side/Back Defrosters
     """
+    steering_wheel_heat = steering_wheel_heat or 0
     if steering_wheel_heat > 0 and heating:
         return 4  # Steering wheel + defrosters
     elif steering_wheel_heat > 0:
@@ -555,20 +557,6 @@ class UsHyundai:
             fatc_available, bluelink_enabled
         )
 
-        # Get location
-        location = None
-        try:
-            loc_url = HYUNDAI_API_URL_BASE + "rcs/rfc/findMyCar"
-            loc_response = await self._get_request_with_logging_and_errors_raised(
-                url=loc_url,
-                headers=headers,
-            )
-            loc_json = await loc_response.json()
-            if loc_json.get("coord"):
-                location = loc_json
-        except Exception as e:
-            _LOGGER.debug("Failed to get location: %s", e)
-
         # Transform Hyundai response to match Kia format for compatibility
         vehicle_status = response_json.get("vehicleStatus", {})
 
@@ -655,6 +643,10 @@ class UsHyundai:
             },
         }
 
+        tire_pressure = tire_pressure_from_bluelink_lamps(vehicle_status)
+        if tire_pressure is not None:
+            transformed["lastVehicleInfo"]["vehicleStatusRpt"]["vehicleStatus"]["tirePressure"] = tire_pressure
+
         # Add EV-specific data if applicable (EV "E" or PHEV "P")
         if vehicle.get("evStatus") in ("E", "P") and vehicle_status.get("evStatus"):
             ev_status = vehicle_status.get("evStatus", {})
@@ -668,7 +660,8 @@ class UsHyundai:
             }
 
         # Add location if available
-        if location:
+        location = vehicle_status.get("vehicleLocation")
+        if location and location.get("coord"):
             transformed["lastVehicleInfo"]["location"] = {
                 "coord": location.get("coord", {}),
                 "head": location.get("head", 0),
@@ -740,7 +733,7 @@ class UsHyundai:
             defrost: bool,
             climate: bool,
             heating: bool,
-            steering_wheel_heat: int = 0,
+            steering_wheel_heat: int | None = None,
             duration: int | None = None,
             driver_seat: SeatSettings | None = None,
             passenger_seat: SeatSettings | None = None,

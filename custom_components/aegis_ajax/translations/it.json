@@ -7,12 +7,18 @@
                 "data": {
                     "email": "E-mail",
                     "password": "Password",
-                    "app_label": "Etichetta app (nome app co-branded)"
+                    "app_label": "Etichetta app (nome app co-branded)",
+                    "account_role": "Ruolo account",
+                    "primary_entry_id": "Account Aegis principale",
+                    "account_label": "Etichetta account comandi"
                 },
                 "data_description": {
                     "email": "L'email con cui accedi all'app Ajax.",
                     "password": "La password del tuo account Ajax. Home Assistant ne conserva solo un hash.",
-                    "app_label": "L'app a cui appartiene il tuo account: Ajax o un'app co-branded. In caso di dubbi consulta il README."
+                    "app_label": "L'app a cui appartiene il tuo account: Ajax o un'app co-branded. In caso di dubbi consulta il README.",
+                    "account_role": "Mantieni l’account principale oppure aggiungi un account solo comandi che condivide lo stato con un account principale selezionato.",
+                    "primary_entry_id": "Seleziona l’account Aegis principale esistente con gli spazi condivisi che questo account può controllare.",
+                    "account_label": "Un’etichetta breve mostrata sul pannello di allarme aggiuntivo."
                 }
             },
             "2fa": {
@@ -37,7 +43,7 @@
             },
             "reconfigure": {
                 "title": "Riconfigura Aegis for Ajax",
-                "description": "Aggiorna le credenziali dell'account.",
+                "description": "Aggiorna le credenziali dell'account. Poi puoi cambiare quali spazi include questa voce.",
                 "data": {
                     "email": "E-mail",
                     "password": "Password",
@@ -84,15 +90,19 @@
             "invalid_auth": "E-mail o password non validi.",
             "invalid_totp": "Codice TOTP non valido. Riprova.",
             "cannot_connect": "Impossibile connettersi ai server Ajax.",
-            "client_rejected": "Ajax sta rifiutando questa versione di Aegis for Ajax. Aggiorna l'integrazione in HACS, riavvia Home Assistant e riprova.",
-            "unknown": "Si è verificato un errore imprevisto."
+            "client_rejected": "Ajax sta rifiutando questa versione di Aegis for Ajax. Aggiorna l'integrazione, riavvia Home Assistant e riprova.",
+            "unknown": "Si è verificato un errore imprevisto.",
+            "primary_account_required": "Seleziona un account Aegis principale esistente.",
+            "account_label_required": "Inserisci un’etichetta per questo account comandi.",
+            "spaces_must_match_primary": "Seleziona solo spazi dell’account principale.",
+            "spaces_used_by_commands_account": "Un account comandi usa uno spazio che hai rimosso. Rimuovi prima quello spazio dall'account comandi. Se è l'unico spazio di quell'account, elimina l'account."
         },
         "abort": {
             "already_configured": "Questo account è già configurato.",
             "account_locked": "Account bloccato. Riprova più tardi.",
             "reauth_successful": "Riautenticazione completata con successo.",
             "already_in_progress": "La configurazione è già in corso. Completa o annulla il flusso esistente.",
-            "reconfigure_successful": "Credenziali aggiornate con successo.",
+            "reconfigure_successful": "Modifiche salvate.",
             "cannot_connect": "Impossibile connettersi ai server Ajax."
         }
     },
@@ -108,6 +118,7 @@
                     "cloud_video": "Visione dal vivo tramite cloud per le videocamere (sperimentale)",
                     "use_pin_code": "Richiedi codice PIN per inserire/disinserire",
                     "pin_code": "Codice PIN",
+                    "arm_requires_pin": "Richiedi il PIN anche per inserire",
                     "fcm_project_id": "ID progetto FCM (per notifiche push)",
                     "fcm_app_id": "ID app FCM",
                     "fcm_api_key": "Chiave API FCM",
@@ -124,6 +135,7 @@
                 "data_description": {
                     "bypass_switches": "Gli interruttori di esclusione permettono di disattivare un dispositivo prima di inserire l'allarme. 'Auto' li crea solo se il tuo account Ajax ha il permesso di disattivare i dispositivi.",
                     "expose_arm_home": "Aggiunge una modalità Attiva in casa al pannello dell'allarme. Replica la modalità Notte ed è necessaria principalmente per Amazon Alexa o Nabu Casa Cloud. Disattivala per nascondere il pulsante duplicato se non li usi.",
+                    "arm_requires_pin": "Disattivato: l'inserimento avviene con un tocco e il PIN viene chiesto solo per disinserire. Vale solo se l'opzione codice PIN è attiva.",
                     "delay_panel_states": "Se attivo, il pannello di allarme mostra \"arming\" mentre l'hub esegue il \"Ritardo all'uscita\" di un rilevatore e \"pending\" mentre è in corso un \"Ritardo all'ingresso\", entrambi guidati dai segnali dell'hub stesso, non da un nostro timer. I rilevatori senza ritardo (allarme istantaneo) sono già attivi durante \"arming\". Le automazioni che attendono \"armed_away\" si attiveranno al termine del ritardo di uscita. Lo stato grezzo dell'hub resta nell'attributo \"hub_state\".",
                     "cloud_video": "Aggiunge una telecamera di visione dal vivo per ogni videocamera Ajax, trasmessa tramite il cloud Ajax come fa l'app fuori casa, quindi funziona anche quando Home Assistant non è sulla rete della telecamera. Sperimentale: potrebbe non funzionare ancora con tutte le telecamere. Ogni visualizzazione apre una sessione video; non gira nulla finché nessuno guarda.",
                     "disable_push_warning": "Attiva se usi l'integrazione di proposito senza push. Nasconde il promemoria ricorrente \"FCM non configurato\" e la scheda di riparazione. Gli eventi in tempo reale (campanello, attivazione/disattivazione, allarme, movimento) non raggiungeranno Home Assistant finché non configuri FCM.",
@@ -153,6 +165,10 @@
                 "entity_id": {
                     "name": "Entità",
                     "description": "Pannello allarme da armare forzatamente. Se omesso, arma tutti i pannelli."
+                },
+                "code": {
+                    "name": "PIN allarme",
+                    "description": "PIN dalle opzioni di Aegis, se abilitato. Facoltativo durante la transizione: un codice mancante o non valido genera solo un avviso di riparazione."
                 }
             }
         },
@@ -163,6 +179,10 @@
                 "entity_id": {
                     "name": "Entità",
                     "description": "Pannello allarme da armare forzatamente. Se omesso, arma tutti i pannelli."
+                },
+                "code": {
+                    "name": "PIN allarme",
+                    "description": "PIN dalle opzioni di Aegis, se abilitato. Facoltativo durante la transizione: un codice mancante o non valido genera solo un avviso di riparazione."
                 }
             }
         },
@@ -170,6 +190,10 @@
             "name": "Disinserisci modalità notte",
             "description": "Esce dalla modalità notte lasciando inseriti i gruppi inseriti in modo indipendente (fuori casa). A differenza di un disinserimento totale, disattiva solo i gruppi in modalità notte: l'operazione nativa di Ajax \"disinserisci modalità notte\".",
             "fields": {
+                "code": {
+                    "name": "PIN allarme",
+                    "description": "PIN delle opzioni di Aegis. Obbligatorio se il PIN è attivo: un codice mancante o errato viene rifiutato, come in un normale disinserimento."
+                },
                 "entity_id": {
                     "name": "Entità",
                     "description": "Entità del pannello di allarme dello spazio da disinserire dalla modalità notte. Se omesso, si applica a tutti i pannelli."
@@ -267,6 +291,16 @@
                     "description": "Necessario quando è configurato più di un account Aegis."
                 }
             }
+        },
+        "deactivate_device": {
+            "name": "Disattiva dispositivo",
+            "description": "Esclude un dispositivo dall'allarme, come il suo interruttore Esclusione, scegliendo per quanto: finché qualcuno lo riattiva o solo fino al prossimo disinserimento.",
+            "fields": {
+                "mode": {
+                    "name": "Modalità",
+                    "description": "«Una volta» dura fino al prossimo disinserimento, poi il dispositivo torna attivo da solo. «Permanente» è ciò che fa l'interruttore quando viene acceso."
+                }
+            }
         }
     },
     "issues": {
@@ -288,7 +322,7 @@
         },
         "client_rejected": {
             "title": "Ajax sta rifiutando questa versione di Aegis for Ajax",
-            "description": "I server Ajax hanno smesso di accettare richieste da questa versione dell'integrazione, quindi non può accedere, aggiornare gli stati né inviare comandi. Il tuo account e le tue credenziali sono a posto. Aggiorna Aegis for Ajax in HACS all'ultima versione e riavvia Home Assistant. Questa riparazione scompare da sola quando Ajax accetta di nuovo l'integrazione."
+            "description": "I server Ajax hanno smesso di accettare richieste da questa versione dell'integrazione, quindi non può accedere, aggiornare gli stati né inviare comandi. Il tuo account e le tue credenziali sono a posto. Aggiorna Aegis for Ajax all'ultima versione e riavvia Home Assistant. Questa riparazione scompare da sola quando Ajax accetta di nuovo l'integrazione."
         },
         "fcm_credentials_invalid": {
             "title": "Notifiche push disabilitate - credenziali FCM rifiutate",
@@ -357,6 +391,14 @@
         "pin_code_update": {
             "title": "Imposta di nuovo il PIN dell'allarme",
             "description": "Il PIN dell'allarme di questo account è salvato in un formato precedente. Apri le opzioni dell'integrazione e inserisci di nuovo il PIN per aggiornarlo. Nel frattempo continua a funzionare."
+        },
+        "service_target_required": {
+            "title": "Aggiungi una destinazione a {service}",
+            "description": "{service} è stato chiamato senza entity_id e viene ancora eseguito per tutti gli spazi configurati. La versione 2.0.0 richiederà un entity_id esplicito del pannello di allarme. Aggiorna tutte le automazioni o gli script che usano questo servizio, poi ignora questo avviso."
+        },
+        "service_pin_required": {
+            "title": "Fornisci il PIN configurato a {service}",
+            "description": "{service} è stato chiamato senza un PIN valido per la voce account {entry_title}. La chiamata viene ancora eseguita durante questa transizione. La versione 2.0.0 richiederà il PIN se abilitato nelle opzioni di Aegis. Forniscilo come stringa tra virgolette in code per tutte le automazioni o gli script interessati, poi ignora questo avviso."
         }
     },
     "entity": {
@@ -382,6 +424,7 @@
                         "state": {
                             "alarm": "Allarme",
                             "arm": "Inserito",
+                            "arm_failed": "Inserimento non riuscito",
                             "arm_night": "Modo notte attivato",
                             "battery_low": "Batteria scarica",
                             "co_alarm": "Allarme CO",
@@ -396,7 +439,9 @@
                             "malfunction": "Malfunzionamento",
                             "motion": "Movimento",
                             "panic": "Panico",
-                            "tamper": "Manomissione"
+                            "tamper": "Manomissione",
+                            "tilt": "Inclinazione",
+                            "vibration": "Vibrazione"
                         }
                     }
                 }
@@ -420,6 +465,16 @@
                         }
                     }
                 }
+            },
+            "keypad_access": {
+                "name": "Accesso",
+                "state_attributes": {
+                    "event_type": {
+                        "state": {
+                            "access": "Tessera o codice"
+                        }
+                    }
+                }
             }
         },
         "binary_sensor": {
@@ -430,10 +485,10 @@
                 "name": "Rete cellulare connessa"
             },
             "lid": {
-                "name": "Coperchio aperto"
+                "name": "Manomissione coperchio"
             },
             "ext_contact": {
-                "name": "Contatto esterno aperto"
+                "name": "Guasto contatto esterno"
             },
             "ext_alert": {
                 "name": "Allarme contatto esterno"
@@ -500,6 +555,9 @@
             },
             "siren_on_any_tamper": {
                 "name": "Sirena su manomissione"
+            },
+            "restore_required": {
+                "name": "Ripristino richiesto"
             }
         },
         "sensor": {
@@ -580,8 +638,14 @@
             "night_mode_arm": {
                 "name": "Inserire in modalità notte"
             },
+            "always_active": {
+                "name": "Sempre attivo"
+            },
             "chime": {
                 "name": "Campanello"
+            },
+            "light_switch_buttons_locked": {
+                "name": "Blocca i pulsanti"
             }
         },
         "number": {
@@ -614,6 +678,19 @@
             }
         },
         "alarm_control_panel": {
+            "space": {
+                "state_attributes": {
+                    "hub_state": {
+                        "name": "Stato secondo l'hub"
+                    },
+                    "exit_delay_seconds": {
+                        "name": "Ritardo di uscita"
+                    },
+                    "delay_ends_at": {
+                        "name": "Fine del ritardo in corso"
+                    }
+                }
+            },
             "group": {
                 "name": "Gruppo {group_id}"
             }
@@ -710,14 +787,21 @@
         "invalid_alarm_code": {
             "message": "Codice allarme non valido"
         },
+        "alarm_code_locked": {
+            "message": "Troppi codici allarme errati. Attendi {minutes} min e riprova."
+        },
         "not_loaded": {
             "message": "Nessun account Aegis for Ajax è caricato. Controlla l'integrazione nella pagina Dispositivi e servizi."
+        },
+        "deactivate_needs_bypass_switch": {
+            "message": "{entity_id} non è un interruttore Esclusione. Scegli l'interruttore Esclusione del dispositivo."
         }
     },
     "device_automation": {
         "trigger_type": {
             "alarm": "Allarme",
             "arm": "Inserito",
+            "arm_failed": "Inserimento non riuscito",
             "arm_night": "Modo notte attivato",
             "battery_low": "Batteria scarica",
             "co_alarm": "Allarme CO",
@@ -732,7 +816,9 @@
             "malfunction": "Malfunzionamento",
             "motion": "Movimento",
             "panic": "Panico",
-            "tamper": "Manomissione"
+            "tamper": "Manomissione",
+            "tilt": "Inclinazione",
+            "vibration": "Vibrazione"
         }
     },
     "selector": {
@@ -747,6 +833,7 @@
             "options": {
                 "alarm": "Allarme",
                 "arm": "Inserito",
+                "arm_failed": "Inserimento non riuscito",
                 "arm_night": "Modo notte attivato",
                 "battery_low": "Batteria scarica",
                 "co_alarm": "Allarme CO",
@@ -761,7 +848,15 @@
                 "malfunction": "Malfunzionamento",
                 "motion": "Movimento",
                 "panic": "Panico",
-                "tamper": "Manomissione"
+                "tamper": "Manomissione",
+                "tilt": "Inclinazione",
+                "vibration": "Vibrazione"
+            }
+        },
+        "deactivate_mode": {
+            "options": {
+                "permanently": "Permanente",
+                "once": "Una volta, fino al prossimo disinserimento"
             }
         }
     },

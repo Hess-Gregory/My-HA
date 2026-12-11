@@ -5,7 +5,10 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import random
 import ssl
+import time
+from collections import Counter
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol
 
@@ -49,6 +52,7 @@ from custom_components.aegis_ajax.api.hts.protocol import (
     encode_frame,
     pad16,
 )
+from custom_components.aegis_ajax.redaction import is_text, mask_text_runs
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -113,7 +117,15 @@ HUB_COMMAND_MSG_TYPE = 0x06
 HUB_COMMAND_KEY = 0x00
 OBJECT_TYPE_HUB = 0x21
 HUB_COMMAND_RESTORE_AFTER_ALARM = 0x16
+# A device setting change (#641) goes out as a type-0x07 frame addressed to the
+# hub, the same one the app sends: [object type, object id, key, value, ...]
+# closed by an `fe fe` param. Its result comes back like a hub command's.
+WRITE_PARAMETER_MSG_TYPE = 0x07
+WRITE_PARAMETER_TERMINATOR = b"\xfe\xfe"
 HUB_COMMAND_TIMEOUT = 15
+# How long after a hub command the hub's receipts and answers are spelled out in
+# the debug log, so an answer that comes late, or in another shape, can be seen (#689).
+HUB_COMMAND_TRACE_SECONDS = 120
 COMMAND_ANSWERS = {
     0x01: "DELIVERED",
     0x02: "DELIVERED_COMMAND_PERFORMED",
@@ -195,9 +207,23 @@ _SPACE_EVENT_PREFIX: bytes = b"\x02"
 _SPACE_EVENT_FAMILIES: frozenset[int] = frozenset({0x0B, 0x22, 0x2E, 0x30, 0x43})
 
 
+def _is_receipt(msg: HtsMessage) -> bool:
+    """True for the bare "got your message" frame, which is never acknowledged.
+
+    Answers to hub commands share the ACK message type but carry a result
+    code as their key, and those do want an acknowledgement.
+    """
+    if msg.msg_type != MsgType.ACK:
+        return False
+    try:
+        params = tlv_decode(msg.payload)
+    except ValueError:
+        return True
+    return not params or params[0] == bytes([ACK_KEY_RECEIVED])
+
+
 def _redact_payload_hex(data: bytes) -> str:
-    """Hex-encode `data`, masking runs of >=3 printable-ASCII bytes as
-    `<text:Nb>`.
+    """Hex-encode `data`, masking runs of >=3 bytes of text as `<text:Nb>`.
 
     Mixed-content frame/UPDATES payload dumps can embed device names / user
     PII as text runs inside otherwise-binary bytes. Unlike `_redact_if_text`
@@ -205,23 +231,7 @@ def _redact_payload_hex(data: bytes) -> str:
     runs *within* a binary buffer so a publicly-pasted debug log keeps the
     byte shape without leaking PII. See [[feedback_pii_in_debug_logs]].
     """
-    out: list[str] = []
-    run: list[int] = []
-
-    def flush() -> None:
-        if not run:
-            return
-        out.append(f"<text:{len(run)}b>" if len(run) >= 3 else bytes(run).hex())
-        run.clear()
-
-    for byte in data:
-        if 0x20 <= byte <= 0x7E:
-            run.append(byte)
-        else:
-            flush()
-            out.append(f"{byte:02x}")
-    flush()
-    return "".join(out)
+    return mask_text_runs(data)
 
 
 def _redact_if_text(value: bytes) -> str:
@@ -241,7 +251,7 @@ def _redact_if_text(value: bytes) -> str:
     being the most common) so they keep their hex value — exactly what
     we need to map the unknown Outlet sub-keys.
     """
-    if len(value) >= 3 and all(0x20 <= b <= 0x7E for b in value):
+    if is_text(value):
         return f"<text:{len(value)}b>"
     return value.hex()
 
@@ -272,6 +282,39 @@ def _format_non_hub_kv_summary(
         + "]"
         for did, kvs in non_hub
     )
+
+
+# A full settings or status body ends each object's row with this param, and
+# splits a row into sections (a scenario's sources and targets) with the other.
+_BODY_ROW_END = b"\xfe\xfe"
+_BODY_ROW_SECTION = b"\xfd\xfd"
+
+
+def _body_rows(payload: list[bytes]) -> list[tuple[int, bytes, dict[int, bytes]]]:
+    """The object rows of a full settings or status body (#709).
+
+    Each row is ``[object type (1 byte), object id (4 bytes), key, value, ...]``
+    and rows are separated by ``fefe``. Returns (type, id, values by 1-byte
+    key) in arrival order; 2-byte keys are left out, as everywhere else, and
+    so is anything after a section mark. The hub is one row among the others
+    (type 0x21) and not always the first: on some hubs a detector comes first.
+    """
+    rows: list[tuple[int, bytes, dict[int, bytes]]] = []
+    row: list[bytes] = []
+    for param in (*payload, _BODY_ROW_END):
+        if param != _BODY_ROW_END:
+            row.append(param)
+            continue
+        if len(row) >= 2 and len(row[0]) == 1 and len(row[1]) == 4:
+            kv: dict[int, bytes] = {}
+            for i in range(2, len(row) - 1, 2):
+                if row[i] == _BODY_ROW_SECTION:
+                    break
+                if len(row[i]) == 1:
+                    kv[row[i][0]] = row[i + 1]
+            rows.append((row[0][0], row[1], kv))
+        row = []
+    return rows
 
 
 class HtsConnectionError(Exception):
@@ -306,6 +349,7 @@ class HtsClient:
         app_label: str,
         host: str = HTS_HOST,
         port: int = HTS_PORT,
+        allowed_hub_ids: set[str] | None = None,
     ) -> None:
         self._login_token = login_token
         self._user_hex_id = user_hex_id
@@ -313,6 +357,11 @@ class HtsClient:
         self._app_label = app_label
         self._host = host
         self._port = port
+        # Only request hub data / status for hubs whose hub_id is in this set.
+        # None means "all hubs" (preserves prior behaviour for callers that
+        # don't pass it). The coordinator passes the hub_ids of the entry's
+        # selected spaces so foreign hubs are never polled (#721).
+        self.allowed_hub_ids = allowed_hub_ids
 
         self._reader: asyncio.StreamReader | None = None
         self._writer: asyncio.StreamWriter | None = None
@@ -356,6 +405,12 @@ class HtsClient:
         )
         self._hub_command_lock = asyncio.Lock()
         self._pending_hub_command: tuple[int | None, asyncio.Future[int]] | None = None
+        self._hub_command_trace_until = 0.0
+        # (hub, body kind) whose layout line is already in the debug log (#709).
+        self._body_layout_logged: set[tuple[str, int]] = set()
+        # Parts of a body still arriving:
+        # (hub, body kind) -> (settings id, last part number, params so far).
+        self._body_parts: dict[tuple[str, int], tuple[bytes, int, list[bytes]]] = {}
 
     # ------------------------------------------------------------------
     # Properties
@@ -398,6 +453,18 @@ class HtsClient:
         seq = self._seq_num
         self._seq_num = (self._seq_num + 1) & 0xFFFFFF
         return seq
+
+    def _follow_seq(self, received: int) -> None:
+        """Number our next frame after the one just received.
+
+        Both ends share one counter: whoever sends next uses the last number
+        seen plus one, and the hub takes over ours the same way. Counting only
+        our own frames left us one behind after every frame the hub sent, and
+        the hub then gave two different frames the same number.
+        """
+        ahead = (received + 1 - self._seq_num) & 0xFFFFFF
+        if 0 < ahead < 0x800000:
+            self._seq_num = (received + 1) & 0xFFFFFF
 
     # ------------------------------------------------------------------
     # Connection
@@ -549,6 +616,15 @@ class HtsClient:
         self._connection_token = connected.token
         self._hubs = connected.hubs
         self._connected = True
+        if not connected.hubs:
+            # #638: a hub id now only counts with its is_master flag after it.
+            # A hub sent without one would be dropped here; say so instead of
+            # running a stream that never receives anything.
+            _LOGGER.warning(
+                "HTS connected but found no hub in the response (%d params); "
+                "please report this with a debug log",
+                len(params2),
+            )
 
         _LOGGER.debug(
             "HTS authenticated: %d hub(s), token=%s...",
@@ -562,14 +638,19 @@ class HtsClient:
     # ------------------------------------------------------------------
 
     async def _send_message(
-        self, msg_type: MsgType | int, payload: bytes, *, receiver: int | None = None
+        self,
+        msg_type: MsgType | int,
+        payload: bytes,
+        *,
+        receiver: int | None = None,
+        link: int = 0,
     ) -> int:
         """Build, encrypt and send an HTS message; return its sequence number."""
         msg = HtsMessage(
             sender=self._sender_id,
             receiver=self._receiver_id if receiver is None else receiver,
             seq_num=self._next_seq(),
-            link=0,
+            link=link,
             flags=0,
             msg_type=msg_type,
             payload=payload,
@@ -579,9 +660,10 @@ class HtsClient:
         encrypted = encrypt(padded)
         frame = encode_frame(encrypted)
         _LOGGER.debug(
-            "SEND: type=0x%02X seq=%d raw=%db padded=%db enc=%db frame=%db",
+            "SEND: type=0x%02X seq=%d link=%d raw=%db padded=%db enc=%db frame=%db",
             int(msg_type),
             msg.seq_num,
+            link,
             len(raw),
             len(padded),
             len(encrypted),
@@ -786,7 +868,41 @@ class HtsClient:
             ],
         )
 
-    async def _send_hub_command(self, hub: int, params: list[bytes]) -> int:
+    async def write_device_parameter(
+        self, hub_id: str, object_type: int, device_id: str, key: int, value: bytes
+    ) -> int:
+        """Write one device setting the way the app does (#641); return the answer code."""
+        params = [
+            bytes([object_type]),
+            int(device_id, 16).to_bytes(4, "big"),
+            bytes([key]),
+            value,
+            WRITE_PARAMETER_TERMINATOR,
+        ]
+        _LOGGER.debug(
+            "Writing device %s parameter 0x%02x=%s on hub %s (payload %s)",
+            device_id,
+            key,
+            value.hex(),
+            hub_id,
+            tlv_encode(params).hex(),
+        )
+        # The app stamps each settings write with a link byte of its own, 1 to 100.
+        return await self._send_hub_command(
+            int(hub_id, 16),
+            params,
+            msg_type=WRITE_PARAMETER_MSG_TYPE,
+            link=random.randint(1, 100),  # noqa: S311
+        )
+
+    async def _send_hub_command(
+        self,
+        hub: int,
+        params: list[bytes],
+        *,
+        msg_type: int = HUB_COMMAND_MSG_TYPE,
+        link: int = 0,
+    ) -> int:
         """Send one hub command and wait for its answer code."""
         if not self._connected:
             raise HtsConnectionError("HTS is not connected")
@@ -794,8 +910,9 @@ class HtsClient:
             future: asyncio.Future[int] = asyncio.get_running_loop().create_future()
             self._pending_hub_command = (None, future)
             try:
+                self._hub_command_trace_until = time.monotonic() + HUB_COMMAND_TRACE_SECONDS
                 seq = await self._send_message(
-                    HUB_COMMAND_MSG_TYPE, tlv_encode(params), receiver=hub
+                    msg_type, tlv_encode(params), receiver=hub, link=link
                 )
                 self._pending_hub_command = (seq, future)
                 return await asyncio.wait_for(future, timeout=HUB_COMMAND_TIMEOUT)
@@ -809,13 +926,21 @@ class HtsClient:
     def _handle_answer(self, msg: HtsMessage) -> None:
         """Hand a hub command's answer to the waiting request."""
         pending = self._pending_hub_command
-        if pending is None:
-            return
         try:
             params = tlv_decode(msg.payload)
         except ValueError:
             return
         if not params or len(params[0]) != 1 or params[0][0] == ACK_KEY_RECEIVED:
+            return
+        if pending is None:
+            # A plain receipt is not an answer, so only a real one is flagged (#714).
+            if time.monotonic() < self._hub_command_trace_until:
+                _LOGGER.debug(
+                    "  hub answered 0x%02x with no command waiting for it (late answer?), "
+                    "echoed seq %s",
+                    params[0][0],
+                    int.from_bytes(params[1]) if len(params) > 1 and len(params[1]) == 3 else "-",
+                )
             return
         # The answer echoes the command's sequence number; skip answers to
         # anything else.
@@ -826,7 +951,20 @@ class HtsClient:
             and len(params[1]) == 3
             and int.from_bytes(params[1]) != seq
         ):
+            _LOGGER.debug(
+                "  hub answer 0x%02x echoes seq %d, not the waiting command's %d: skipped",
+                params[0][0],
+                int.from_bytes(params[1]),
+                seq,
+            )
             return
+        _LOGGER.debug(
+            "Hub answer to seq %s: 0x%02x %s (params %s)",
+            seq,
+            params[0][0],
+            COMMAND_ANSWERS.get(params[0][0], "?"),
+            [p.hex() for p in params],
+        )
         if not pending[1].done():
             pending[1].set_result(params[0][0])
 
@@ -993,6 +1131,8 @@ class HtsClient:
         async def _request_data() -> None:
             await asyncio.sleep(0.1)
             for hub in self._hubs:
+                if self.allowed_hub_ids is not None and hub.hub_id not in self.allowed_hub_ids:
+                    continue
                 try:
                     await self.request_hub_data(hub.hub_id)
                 except Exception as e:
@@ -1033,8 +1173,12 @@ class HtsClient:
                     self._consecutive_read_timeouts = 0
                     continue
                 self._consecutive_read_timeouts = 0
+                self._follow_seq(msg.seq_num)
 
-                if not msg.is_no_ack and msg.msg_type != MsgType.ACK:
+                # Everything but a plain receipt gets one, a hub command's
+                # answer included: unacknowledged, the hub repeats the answer
+                # four times and then drops the connection (#689).
+                if not msg.is_no_ack and not _is_receipt(msg):
                     try:
                         await self._send_ack(msg)
                         _LOGGER.debug("  ACK sent for seq=%d", msg.seq_num)
@@ -1049,6 +1193,14 @@ class HtsClient:
                     msg.link,
                     len(msg.payload),
                 )
+                # Receipts and answers only: they carry a code and a sequence
+                # number. Settings and status rows can hold names, so those
+                # stay out of the trace.
+                if msg.msg_type == MsgType.ACK and time.monotonic() < self._hub_command_trace_until:
+                    _LOGGER.debug(
+                        "  after a hub command: receipt/answer payload hex: %s",
+                        msg.payload[:32].hex(),
+                    )
                 if msg.msg_type == MsgType.UPDATES:
                     await self._handle_update(msg)
                 elif msg.msg_type == MsgType.USER_REGISTRATION:
@@ -1110,7 +1262,31 @@ class HtsClient:
             if not hub_id:
                 return
             hub_id_bytes = bytes.fromhex(hub_id)
-            kv = self._extract_device_kv(params, hub_id_bytes)
+            payload = self._collect_body(hub_id, sub_key, params)
+            if payload is None:
+                return
+            rows = _body_rows(payload)
+            kv = next(
+                (kvs for kind, did, kvs in rows if kind == OBJECT_TYPE_HUB and did == hub_id_bytes),
+                {},
+            )
+            # Once per connection and body kind: the status body repeats
+            # every minute and its shape does not change in between.
+            if (
+                _LOGGER.isEnabledFor(logging.DEBUG)
+                and (hub_id, sub_key) not in self._body_layout_logged
+            ):
+                self._body_layout_logged.add((hub_id, sub_key))
+                kinds = Counter(kind for kind, _did, _kvs in rows)
+                _LOGGER.debug(
+                    "Hub %s: %s has %d params in %d rows (object type x rows: %s), hub row %s",
+                    hub_id,
+                    "SETTINGS_BODY" if sub_key == 5 else "STATUS_BODY",
+                    len(payload),
+                    len(rows),
+                    " ".join(f"{kind:02x}x{n}" for kind, n in sorted(kinds.items())),
+                    f"has {len(kv)} keys" if kv else "not found",
+                )
             # Walk every device row in the body once. Two consumers:
             #   1. #123 readings — emit each non-hub kv via on_device_kv
             #      so the coordinator can parse it as `DeviceReadings`
@@ -1122,9 +1298,7 @@ class HtsClient:
             #      mortem of an unfamiliar device family is one log
             #      sample away. Default-level installs pay nothing.
             non_hub: list[tuple[bytes, dict[int, bytes]]] = [
-                (did, kvs)
-                for did, kvs in self._extract_all_devices_kv(params)
-                if did != hub_id_bytes
+                (did, kvs) for _kind, did, kvs in rows if did != hub_id_bytes
             ]
             if self._on_device_kv is not None:
                 for did, kvs in non_hub:
@@ -1492,6 +1666,8 @@ class HtsClient:
 
     def _schedule_hub_refresh(self, hub_id: str, reason: str) -> None:
         """Refresh one hub state once when an unparsed hub update arrives."""
+        if self.allowed_hub_ids is not None and hub_id not in self.allowed_hub_ids:
+            return
         existing = self._refresh_tasks.get(hub_id)
         if existing and not existing.done():
             return
@@ -1508,39 +1684,33 @@ class HtsClient:
         task = asyncio.create_task(_refresh())
         self._refresh_tasks[hub_id] = task
 
-    @staticmethod
-    def _extract_device_kv(
-        params: list[bytes],
-        device_id: bytes,
-    ) -> dict[int, bytes]:
-        """Extract key-value pairs for a specific device from a body dump.
+    def _collect_body(self, hub_id: str, sub_key: int, params: list[bytes]) -> list[bytes] | None:
+        """Join the parts of a full body; its params once the last part is in.
 
-        The body contains entries for multiple devices. Each device section
-        starts with a 4-byte device ID param, followed by alternating
-        key/value params until the next 4-byte device ID.
+        A body message is ``[sub_key, settings id (4 bytes), part number,
+        last-part flag, params...]``. A small installation gets one part; a
+        large one gets several, and a row can be cut between two of them, so
+        nothing is read until the last part arrives. A part that is not the
+        next one of the body being collected drops it; the next request starts
+        again from part 1.
         """
-        # Find the device_id marker
-        start = None
-        for i, p in enumerate(params):
-            if p == device_id:
-                start = i + 1
-                break
-        if start is None:
-            return {}
-
-        kv: dict[int, bytes] = {}
-        i = start
-        while i + 1 < len(params):
-            key_p = params[i]
-            val_p = params[i + 1]
-            # Next device starts with a 4-byte ID (and it's not the first entry)
-            if len(key_p) == 4 and i > start:
-                break
-            if len(key_p) == 1:
-                kv[key_p[0]] = val_p
-            # Skip 2-byte keys (extended keys we don't need yet)
-            i += 2
-        return kv
+        if len(params) < 4 or len(params[2]) != 1 or len(params[3]) != 1:
+            return None
+        key = (hub_id, sub_key)
+        part = params[2][0]
+        if part == 1:
+            collected: list[bytes] = []
+        else:
+            held = self._body_parts.pop(key, None)
+            if held is None or held[0] != params[1] or held[1] + 1 != part:
+                return None
+            collected = held[2]
+        collected.extend(params[4:])
+        if params[3][0] == 0:
+            self._body_parts[key] = (params[1], part, collected)
+            return None
+        self._body_parts.pop(key, None)
+        return collected
 
     @staticmethod
     def _extract_all_devices_kv(
@@ -1548,16 +1718,16 @@ class HtsClient:
     ) -> list[tuple[bytes, dict[int, bytes]]]:
         """Walk the whole body and emit per-device kv tuples.
 
-        Generalises `_extract_device_kv`, which only returns the section
-        belonging to one specific device id. The full body is a flat
+        Walks a single-device update (sub-keys 11 and 12). Full bodies are
+        read by `_body_rows`. The update is a flat
         list shaped as
 
             [sub_key, marker_A, k1, v1, k2, v2, ..., marker_B, k1, v1, ...]
 
         where every 4-byte param is a device id marker and the 1-byte
         params between markers are sub-keys (with the next param as the
-        value). 2-byte extended keys are skipped on purpose — same rule
-        as `_extract_device_kv`. Orphan params before the first marker
+        value). 2-byte extended keys are skipped on purpose. Orphan params
+        before the first marker
         (the leading sub_key byte, malformed prefixes) are skipped too.
 
         Returns a list preserving the body's encounter order so callers
@@ -1625,6 +1795,8 @@ class HtsClient:
             if not self._connected:
                 return
             for hub in self._hubs:
+                if self.allowed_hub_ids is not None and hub.hub_id not in self.allowed_hub_ids:
+                    continue
                 try:
                     await self._send_request_full_status(hub.hub_id)
                 except Exception:  # noqa: BLE001

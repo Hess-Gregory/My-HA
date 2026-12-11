@@ -28,6 +28,7 @@ class DeviceCapabilities:
     is_valve: bool = False
     is_doorbell: bool = False
     is_button_press: bool = False
+    is_access_reader: bool = False
     has_siren_settings: bool = False
     has_electrical_readings: bool = False
     has_direct_power: bool = False
@@ -60,6 +61,7 @@ class StaticDeviceHandler:
         is_valve: bool = False,
         is_doorbell: bool = False,
         is_button_press: bool = False,
+        is_access_reader: bool = False,
         has_siren_settings: bool = False,
     ) -> None:
         self.device_types = frozenset(device_types)
@@ -72,6 +74,7 @@ class StaticDeviceHandler:
             is_valve=is_valve,
             is_doorbell=is_doorbell,
             is_button_press=is_button_press,
+            is_access_reader=is_access_reader,
             has_siren_settings=has_siren_settings,
         )
 
@@ -159,8 +162,12 @@ _HANDLERS: tuple[DeviceHandler, ...] = (
     # family getting the entities and the other not. `motion_cam_phod_fibra`
     # joined on the same evidence from #507 (two of them alongside four working
     # `motion_cam_outdoor_phod` on one hub, with the reporter confirming the
-    # Ajax app offers Photo on Demand for them). The remaining unmapped
-    # MotionCam families in the group below still await that confirmation (#472).
+    # Ajax app offers Photo on Demand for them). `motion_cam_superior_phod`
+    # joined on a #472 owner confirming the app's Take a photo and the photos
+    # in its event feed. The S PhOD, S PhOD AM and G3 joined with it because
+    # the Ajax app (3.52) puts all four in the same fast Photo on Demand list
+    # it checks before offering the capture, and sends all four as MOTION_CAM.
+    # `motion_cam_hd` is not in that list (the app no longer knows the family).
     # Adding a family here is not enough on its own: `is_phod` creates the
     # capture button, whose wire request carries a SEPARATE device-type map in
     # `api/devices.PHOD_V2_DEVICE_TYPES`, and an unlisted family there ships a
@@ -172,6 +179,10 @@ _HANDLERS: tuple[DeviceHandler, ...] = (
             "motion_cam_fibra_base",
             "motion_cam_outdoor_two_four_phod",
             "motion_cam_phod_fibra",
+            "motion_cam_superior_phod",
+            "motion_cam_s_phod",
+            "motion_cam_s_phod_am",
+            "motion_cam_g3",
         ),
         ("motion_detected", "tamper", "delay_when_leaving"),
         is_camera=True,
@@ -179,11 +190,7 @@ _HANDLERS: tuple[DeviceHandler, ...] = (
     ),
     StaticDeviceHandler(
         (
-            "motion_cam_g3",
             "motion_cam_hd",
-            "motion_cam_s_phod",
-            "motion_cam_s_phod_am",
-            "motion_cam_superior_phod",
             "motion_cam_video_base",
             "motion_cam_video_indoor",
         ),
@@ -393,13 +400,19 @@ _HANDLERS: tuple[DeviceHandler, ...] = (
             "keypad_plus",
             "keypad_plus_g3",
             "keypad_s_plus",
-            "keypad_outdoor",
             "keypad_outdoor_fibra",
-            "keypad_touchscreen",
             "keypad_touchscreen_fibra",
             "keypad_touchscreen_g3",
         ),
         ("tamper",),
+    ),
+    # Keypads whose status row counts passes and codes (#686), seen on a
+    # KeyPad Outdoor and a KeyPad TouchScreen. Not on the older keypads, where
+    # the same sub-key is the keypad's password setting.
+    StaticDeviceHandler(
+        ("keypad_outdoor", "keypad_touchscreen"),
+        ("tamper",),
+        is_access_reader=True,
     ),
     # Hubs
     StaticDeviceHandler(
@@ -477,6 +490,16 @@ _NIGHT_MODE_ARM_EXTRA_TYPES = frozenset(
 )
 
 
+# The plain MotionCam and MotionCam Outdoor take a photo on demand only on hubs
+# that support it for them (the Ajax app keeps them in a separate list from the
+# PhOD models and checks a hub capability first). Ajax tells us per detector:
+# the device stream carries a `photo_on_demand` entry exactly when the app would
+# offer "Take a photo", so these two get the capture button only with it.
+# Listing them unconditionally would give every owner on another hub a button
+# that can only fail (#503). Both must be in `api/devices.PHOD_V2_DEVICE_TYPES`.
+SLOW_PHOD_DEVICE_TYPES: frozenset[str] = frozenset({"motion_cam", "motion_cam_outdoor"})
+
+
 def capabilities_for(device: Device) -> DeviceCapabilities:
     """Return device capabilities for the given device."""
     capabilities = get_device_handler(device.device_type).capabilities(device)
@@ -491,6 +514,8 @@ def capabilities_for(device: Device) -> DeviceCapabilities:
         )
     if device_type in HTS_TEMPERATURE_DEVICE_TYPES:
         capabilities = dataclasses.replace(capabilities, has_hts_temperature=True)
+    if device_type in SLOW_PHOD_DEVICE_TYPES and device.statuses.get("photo_on_demand"):
+        capabilities = dataclasses.replace(capabilities, is_phod=True)
     if (
         "delay_when_leaving" in capabilities.binary_sensor_keys
         or device_type in _NIGHT_MODE_ARM_EXTRA_TYPES

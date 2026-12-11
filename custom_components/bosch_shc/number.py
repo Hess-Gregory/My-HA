@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+from collections import Counter
 from collections.abc import Callable, Coroutine
 from dataclasses import dataclass
 from datetime import timedelta
@@ -37,6 +38,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import UnitOfPower, UnitOfTemperature, UnitOfTime
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
@@ -164,17 +166,8 @@ def _heating_circuit_value_fn(
     """
 
     def _fn(device: SHCHeatingCircuit) -> float | None:
-        svc = getattr(device, "_heating_circuit_service", None)
-        if svc is None:
-            return None
-        try:
-            value = getattr(svc, getter_name)
-            return None if value is None else float(value)
-        except (AttributeError, KeyError) as err:
-            LOGGER.warning(
-                "Unable to read %s for %s: %s", getter_name, device.name, err
-            )
-            return None
+        value = getattr(device, getter_name, None)
+        return None if value is None else float(value)
 
     return _fn
 
@@ -221,25 +214,17 @@ def _heating_circuit_max_fn(range_attr: str) -> Callable[[SHCHeatingCircuit], fl
     return _fn
 
 
-def _service_bound_fn[_DeviceT: SHCDevice](
-    service_attr: str, field: str, default: float
+def _bound_fn[_DeviceT: SHCDevice](
+    attr: str, default: float
 ) -> Callable[[_DeviceT], float]:
-    """Return a min/max/step_fn reading a bound off a device's config service.
+    """Return a min/max/step_fn reading a bound off a device property.
 
-    Shared by LedBrightnessNumber/DisplayBrightnessNumber/DisplayOnTimeNumber
-    — each reads its bounds from a *ConfigurationService, falling back to a
-    static default when the service or field is not yet populated. Generic
-    over the caller's concrete device type since it's reused across
-    unrelated device unions (_EnergySavingDevice, _DisplayConfigDevice).
+    Falls back to a static default until the controller has reported the value.
     """
 
     def _fn(device: _DeviceT) -> float:
-        svc = getattr(device, service_attr, None)
-        if svc is not None:
-            val = getattr(svc, field, None)
-            if val is not None:
-                return float(val)
-        return default
+        val = getattr(device, attr, None)
+        return default if val is None else float(val)
 
     return _fn
 
@@ -457,15 +442,9 @@ NUMBER_DESCRIPTIONS: dict[str, SHCNumberEntityDescription[Any]] = {
         mode=NumberMode.SLIDER,
         value_fn=_led_brightness_value_fn,
         set_value_fn=_led_brightness_set_value_fn,
-        min_value_fn=_service_bound_fn(
-            "_led_brightness_configuration_service", "min_brightness", 0.0
-        ),
-        max_value_fn=_service_bound_fn(
-            "_led_brightness_configuration_service", "max_brightness", 100.0
-        ),
-        step_fn=_service_bound_fn(
-            "_led_brightness_configuration_service", "step_size", 1.0
-        ),
+        min_value_fn=_bound_fn("led_brightness_min", 0.0),
+        max_value_fn=_bound_fn("led_brightness_max", 100.0),
+        step_fn=_bound_fn("led_brightness_step", 1.0),
     ),
     DISPLAY_BRIGHTNESS: SHCNumberEntityDescription[_DisplayConfigDevice](
         key=DISPLAY_BRIGHTNESS,
@@ -474,15 +453,9 @@ NUMBER_DESCRIPTIONS: dict[str, SHCNumberEntityDescription[Any]] = {
         mode=NumberMode.SLIDER,
         value_fn=_display_brightness_value_fn,
         set_value_fn=_display_brightness_set_value_fn,
-        min_value_fn=_service_bound_fn(
-            "_display_config_service", "display_brightness_min", 0.0
-        ),
-        max_value_fn=_service_bound_fn(
-            "_display_config_service", "display_brightness_max", 100.0
-        ),
-        step_fn=_service_bound_fn(
-            "_display_config_service", "display_brightness_step_size", 1.0
-        ),
+        min_value_fn=_bound_fn("display_brightness_min", 0.0),
+        max_value_fn=_bound_fn("display_brightness_max", 100.0),
+        step_fn=_bound_fn("display_brightness_step_size", 1.0),
     ),
     DISPLAY_ON_TIME: SHCNumberEntityDescription[_DisplayConfigDevice](
         key=DISPLAY_ON_TIME,
@@ -492,15 +465,9 @@ NUMBER_DESCRIPTIONS: dict[str, SHCNumberEntityDescription[Any]] = {
         mode=NumberMode.BOX,
         value_fn=_display_on_time_value_fn,
         set_value_fn=_display_on_time_set_value_fn,
-        min_value_fn=_service_bound_fn(
-            "_display_config_service", "display_on_time_min", 0.0
-        ),
-        max_value_fn=_service_bound_fn(
-            "_display_config_service", "display_on_time_max", 3600.0
-        ),
-        step_fn=_service_bound_fn(
-            "_display_config_service", "display_on_time_step_size", 1.0
-        ),
+        min_value_fn=_bound_fn("display_on_time_min", 0.0),
+        max_value_fn=_bound_fn("display_on_time_max", 3600.0),
+        step_fn=_bound_fn("display_on_time_step_size", 1.0),
     ),
     DIMMER_MIN: SHCNumberEntityDescription[SHCMicromoduleDimmer](
         key=DIMMER_MIN,
@@ -638,6 +605,20 @@ async def async_setup_entry(  # noqa: C901
                 )
             )
 
+    # #445: a room's only TRV shows its offset on the room climate device;
+    # several TRVs per room would collide, so those stay on their own device.
+    climate_by_room = {
+        c.room_id: c
+        for c in getattr(session.device_helper, "climate_controls", [])
+        if getattr(c, "room_id", None) is not None
+        and not device_excluded(c, config_entry.options)
+    }
+    trvs_per_room = Counter(
+        getattr(t, "room_id", None)
+        for t in session.device_helper.thermostats
+        if getattr(t, "room_id", None) is not None
+    )
+
     for number in (
         list(session.device_helper.thermostats)
         + list(session.device_helper.roomthermostats)
@@ -647,11 +628,20 @@ async def async_setup_entry(  # noqa: C901
             number, "supports_temperature_offset", True
         ):
             continue
+        room_id = getattr(number, "room_id", None)
+        host = (
+            climate_by_room.get(room_id)
+            if number in session.device_helper.thermostats
+            and room_id is not None
+            and trvs_per_room[room_id] == 1
+            else None
+        )
         entities.append(
             SHCNumber(
                 device=number,
                 entity_description=NUMBER_DESCRIPTIONS[OFFSET],
                 entry_id=config_entry.entry_id,
+                host_device=host,
             )
         )
 
@@ -863,10 +853,17 @@ class SHCNumber[_DeviceT: SHCDevice](SHCEntity, NumberEntity):  # type: ignore[m
         device: _DeviceT,
         entity_description: SHCNumberEntityDescription[_DeviceT],
         entry_id: str,
+        host_device: SHCDevice | None = None,
     ) -> None:
-        """Initialize a SHC number."""
+        """Initialize a SHC number.
+
+        host_device: show the entity on this other device instead of its own
+        (a TRV's offset on its room's climate device, #445). The unique_id
+        stays tied to the TRV, so entity_ids and history are unchanged.
+        """
         super().__init__(device, entry_id)
         self._device: _DeviceT = device
+        self._host_device = host_device
         self.entity_description = entity_description
         if entity_description.translation_key is not None:
             # dynamic translation_key; remove the None SHCEntity.__init__ set,
@@ -877,6 +874,19 @@ class SHCNumber[_DeviceT: SHCDevice](SHCEntity, NumberEntity):  # type: ignore[m
         self._attr_unique_id = (
             f"{device.root_device_id}_{device.id}_{entity_description.key}"
         )
+
+    @property
+    def device_info(self) -> DeviceInfo:
+        """Return the device info, or the host device when one is set."""
+        if self._host_device is not None:
+            # Manufacturer/model too, so this never registers a bare device
+            # when it is added before the climate entity.
+            return DeviceInfo(
+                identifiers={(DOMAIN, self._host_device.id)},
+                manufacturer=self._host_device.manufacturer,
+                model=self._host_device.device_model,
+            )
+        return super().device_info
 
     @property
     def native_value(self) -> float | None:

@@ -7,12 +7,18 @@
                 "data": {
                     "email": "Email",
                     "password": "Password",
-                    "app_label": "App label (co-branded app name)"
+                    "app_label": "App label (co-branded app name)",
+                    "account_role": "Account role",
+                    "primary_entry_id": "Primary Aegis account",
+                    "account_label": "Command account label"
                 },
                 "data_description": {
                     "email": "The email you use to sign in to the Ajax app.",
                     "password": "Your Ajax account password. Home Assistant keeps only a hash of it.",
-                    "app_label": "The app your account belongs to: Ajax or a co-branded app. See the README if you're not sure."
+                    "app_label": "The app your account belongs to: Ajax or a co-branded app. See the README if you're not sure.",
+                    "account_role": "Keep the normal primary account, or add a commands-only account that shares state with a selected primary account.",
+                    "primary_entry_id": "Select the existing primary Aegis account whose shared spaces this account may control.",
+                    "account_label": "A short label shown on the extra alarm panel (for example, Upstairs user)."
                 }
             },
             "2fa": {
@@ -37,7 +43,7 @@
             },
             "reconfigure": {
                 "title": "Reconfigure Aegis for Ajax",
-                "description": "Update your account credentials.",
+                "description": "Update your account credentials. Next you can change which spaces this entry includes.",
                 "data": {
                     "email": "Email",
                     "password": "Password",
@@ -84,15 +90,19 @@
             "invalid_auth": "Invalid email or password.",
             "invalid_totp": "Invalid TOTP code. Please try again.",
             "cannot_connect": "Cannot connect to Ajax servers.",
-            "client_rejected": "Ajax is rejecting this version of Aegis for Ajax. Update the integration in HACS, restart Home Assistant and try again.",
-            "unknown": "An unexpected error occurred."
+            "client_rejected": "Ajax is rejecting this version of Aegis for Ajax. Update the integration, restart Home Assistant and try again.",
+            "unknown": "An unexpected error occurred.",
+            "primary_account_required": "Select an existing primary Aegis account for this commands-only account.",
+            "account_label_required": "Enter a label for this commands-only account.",
+            "spaces_must_match_primary": "Select only spaces that belong to the selected primary account.",
+            "spaces_used_by_commands_account": "A commands-only account uses a space you removed. Remove that space from the commands-only account first. If it is that account's only space, delete the account."
         },
         "abort": {
             "already_configured": "This account is already configured.",
             "already_in_progress": "Configuration is already in progress. Please complete or cancel the existing flow.",
             "account_locked": "Account is locked. Please try again later.",
             "reauth_successful": "Re-authentication successful.",
-            "reconfigure_successful": "Credentials updated successfully.",
+            "reconfigure_successful": "Changes saved.",
             "cannot_connect": "Cannot connect to Ajax servers."
         }
     },
@@ -108,6 +118,7 @@
                     "cloud_video": "Cloud live view for video cameras (experimental)",
                     "use_pin_code": "Require PIN code for arm/disarm",
                     "pin_code": "PIN code",
+                    "arm_requires_pin": "Also require the PIN to arm",
                     "fcm_project_id": "FCM Project ID (for push notifications)",
                     "fcm_app_id": "FCM App ID",
                     "fcm_api_key": "FCM API Key",
@@ -124,6 +135,7 @@
                 "data_description": {
                     "bypass_switches": "Bypass switches let you deactivate a device before arming. 'Auto' creates them only if your Ajax account has permission to deactivate devices.",
                     "expose_arm_home": "Adds an Arm Home option to the alarm panel. It mirrors Night mode and is mainly needed for Amazon Alexa or Nabu Casa Cloud. Turn it off to hide the duplicate button if you don't use them.",
+                    "arm_requires_pin": "Off: arming works with one tap and the PIN is only asked for disarm. Only applies when the PIN code option is on.",
                     "delay_panel_states": "When on, the alarm panel shows \"arming\" while the hub runs a detector's \"Delay when leaving\" and \"pending\" while a \"Delay when entering\" runs — both driven by the hub's own signals, not a timer of ours. Detectors without a delay (Instant Alarm) are already live during \"arming\". Automations waiting for \"armed_away\" will fire once the exit delay completes. The hub's raw state stays in the \"hub_state\" attribute.",
                     "cloud_video": "Adds a live-view camera for each Ajax video camera, streamed through the Ajax cloud the way the app does away from home, so it also works when Home Assistant is not on the camera's network. Experimental: it may not work on every camera yet. Each view opens one video session; nothing runs while nobody is watching.",
                     "disable_push_warning": "Enable this if you intentionally run without push. It hides the recurring \"FCM not configured\" reminder and Repair card. Real-time events (doorbell, arm/disarm, alarm, motion) still won't reach Home Assistant until you configure FCM.",
@@ -153,6 +165,10 @@
                 "entity_id": {
                     "name": "Entity",
                     "description": "Alarm panel entity to force arm. If omitted, arms all panels."
+                },
+                "code": {
+                    "name": "Alarm PIN",
+                    "description": "PIN from Aegis options, if enabled. Optional during the transition: a missing or invalid code only raises a Repair warning."
                 }
             }
         },
@@ -163,6 +179,10 @@
                 "entity_id": {
                     "name": "Entity",
                     "description": "Alarm panel entity to force arm night. If omitted, arms all panels."
+                },
+                "code": {
+                    "name": "Alarm PIN",
+                    "description": "PIN from Aegis options, if enabled. Optional during the transition: a missing or invalid code only raises a Repair warning."
                 }
             }
         },
@@ -262,9 +282,23 @@
             "name": "Disarm night mode",
             "description": "Exit night mode while leaving any independently armed (away) groups armed. Unlike a full disarm, this only stands down the night-mode groups — the native Ajax \"disarm night mode\" operation.",
             "fields": {
+                "code": {
+                    "name": "Alarm PIN",
+                    "description": "PIN from Aegis options. Required when the PIN is enabled: a missing or wrong code is refused, as with a normal disarm."
+                },
                 "entity_id": {
                     "name": "Entity",
                     "description": "Alarm panel entity for the space to disarm from night mode. If omitted, applies to all panels."
+                }
+            }
+        },
+        "deactivate_device": {
+            "name": "Deactivate device",
+            "description": "Take a device out of the alarm, like its Bypass switch, with a choice of how long: until someone reactivates it, or only until the next disarm.",
+            "fields": {
+                "mode": {
+                    "name": "Mode",
+                    "description": "\"Once\" lasts until the next disarm and then the device comes back by itself. \"Permanently\" is what the switch does when turned on."
                 }
             }
         }
@@ -348,7 +382,7 @@
         },
         "client_rejected": {
             "title": "Ajax is rejecting this version of Aegis for Ajax",
-            "description": "The Ajax servers stopped accepting requests from this version of the integration, so it can't log in, update states or send commands. Your account and credentials are fine. Update Aegis for Ajax in HACS to the latest release and restart Home Assistant. This Repair clears itself once Ajax accepts the integration again."
+            "description": "The Ajax servers stopped accepting requests from this version of the integration, so it can't log in, update states or send commands. Your account and credentials are fine. Update Aegis for Ajax to the latest release and restart Home Assistant. This Repair clears itself once Ajax accepts the integration again."
         },
         "fcm_never_delivered": {
             "title": "Push notifications are not arriving",
@@ -357,6 +391,14 @@
         "pin_code_update": {
             "title": "Set the alarm PIN again",
             "description": "The alarm PIN for this account is saved in an older format. Open the integration options and enter the PIN again to update it. It keeps working in the meantime."
+        },
+        "service_target_required": {
+            "title": "Add a target to {service}",
+            "description": "{service} was called without entity_id and still runs for every configured space. Version 2.0.0 will require an explicit alarm-panel entity_id. Update every automation or script using this service, then dismiss this notice."
+        },
+        "service_pin_required": {
+            "title": "Provide the configured PIN to {service}",
+            "description": "{service} was called without a valid PIN for account {entry_title}. The call still runs during this transition. Version 2.0.0 will require the PIN when enabled in Aegis options. Supply it as a quoted string in code for every affected automation or script, then dismiss this notice."
         }
     },
     "exceptions": {
@@ -450,8 +492,14 @@
         "invalid_alarm_code": {
             "message": "Invalid alarm code"
         },
+        "alarm_code_locked": {
+            "message": "Too many wrong alarm codes. Wait {minutes} min and try again."
+        },
         "not_loaded": {
             "message": "No Aegis for Ajax account is loaded. Check the integration on the Devices & services page."
+        },
+        "deactivate_needs_bypass_switch": {
+            "message": "{entity_id} is not a Bypass switch. Pick the Bypass switch of the device."
         }
     },
     "entity": {
@@ -477,6 +525,7 @@
                         "state": {
                             "alarm": "Alarm",
                             "arm": "Armed",
+                            "arm_failed": "Arming failed",
                             "arm_night": "Armed night",
                             "battery_low": "Battery low",
                             "co_alarm": "CO alarm",
@@ -491,7 +540,9 @@
                             "malfunction": "Malfunction",
                             "motion": "Motion",
                             "panic": "Panic",
-                            "tamper": "Tamper"
+                            "tamper": "Tamper",
+                            "tilt": "Tilt",
+                            "vibration": "Vibration"
                         }
                     }
                 }
@@ -515,6 +566,16 @@
                         }
                     }
                 }
+            },
+            "keypad_access": {
+                "name": "Access",
+                "state_attributes": {
+                    "event_type": {
+                        "state": {
+                            "access": "Pass or code"
+                        }
+                    }
+                }
             }
         },
         "binary_sensor": {
@@ -525,10 +586,10 @@
                 "name": "Cellular connected"
             },
             "lid": {
-                "name": "Lid opened"
+                "name": "Lid tamper"
             },
             "ext_contact": {
-                "name": "External contact broken"
+                "name": "External contact fault"
             },
             "ext_alert": {
                 "name": "External contact alert"
@@ -589,6 +650,9 @@
             },
             "siren_on_any_tamper": {
                 "name": "Siren on tamper"
+            },
+            "restore_required": {
+                "name": "Restore required"
             },
             "tilt": {
                 "name": "Tilt"
@@ -675,8 +739,14 @@
             "night_mode_arm": {
                 "name": "Arm in night mode"
             },
+            "always_active": {
+                "name": "Always active"
+            },
             "chime": {
                 "name": "Chime"
+            },
+            "light_switch_buttons_locked": {
+                "name": "Lock switch buttons"
             }
         },
         "number": {
@@ -709,6 +779,19 @@
             }
         },
         "alarm_control_panel": {
+            "space": {
+                "state_attributes": {
+                    "hub_state": {
+                        "name": "Hub state"
+                    },
+                    "exit_delay_seconds": {
+                        "name": "Exit delay"
+                    },
+                    "delay_ends_at": {
+                        "name": "Running delay ends"
+                    }
+                }
+            },
             "group": {
                 "name": "Group {group_id}"
             }
@@ -718,6 +801,7 @@
         "trigger_type": {
             "alarm": "Alarm",
             "arm": "Armed",
+            "arm_failed": "Arming failed",
             "arm_night": "Armed night",
             "battery_low": "Battery low",
             "co_alarm": "CO alarm",
@@ -732,7 +816,9 @@
             "malfunction": "Malfunction",
             "motion": "Motion",
             "panic": "Panic",
-            "tamper": "Tamper"
+            "tamper": "Tamper",
+            "tilt": "Tilt",
+            "vibration": "Vibration"
         }
     },
     "selector": {
@@ -747,6 +833,7 @@
             "options": {
                 "alarm": "Alarm",
                 "arm": "Armed",
+                "arm_failed": "Arming failed",
                 "arm_night": "Night mode armed",
                 "battery_low": "Battery low",
                 "co_alarm": "CO alarm",
@@ -761,7 +848,15 @@
                 "malfunction": "Malfunction",
                 "motion": "Motion",
                 "panic": "Panic",
-                "tamper": "Tamper"
+                "tamper": "Tamper",
+                "tilt": "Tilt",
+                "vibration": "Vibration"
+            }
+        },
+        "deactivate_mode": {
+            "options": {
+                "permanently": "Permanently",
+                "once": "Once, until the next disarm"
             }
         }
     },

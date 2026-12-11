@@ -25,6 +25,7 @@ TO_REDACT = {
     "password_hash",
     "email",
     "session_token",
+    "user_hex_id",
     "device_id",
     "push_token",
     "fcm_api_key",
@@ -271,6 +272,37 @@ async def async_get_config_entry_diagnostics(
                 {space.hub_id for space in coordinator.spaces.values() if space.hub_id}
             )
         },
+        # Restoration after alarm (#634): the two hub bitmasks behind the
+        # *Restore required* sensor. Only "0xBC non-zero = restore pending" is
+        # established; the bits are dumped so their meaning can be worked out
+        # from real hubs. `null` = that key hasn't been reported (yet).
+        "hub_restore_after_alarm": {
+            hub_id: (
+                {
+                    "restore_pending": state.restore_pending,
+                    "alarm_happened_raw": state.alarm_happened_raw,
+                    "restore_required_raw": state.restore_required_raw,
+                }
+                if (state := coordinator.hub_network.get(hub_id)) is not None
+                else None
+            )
+            for hub_id in sorted(
+                {space.hub_id for space in coordinator.spaces.values() if space.hub_id}
+            )
+        },
+        # LightSwitch settings byte, HTS 0x34 (#641), behind the "Lock switch
+        # buttons" switch. Raw value plus the decoded bits so a report can be
+        # checked against what the app shows.
+        "light_switch_settings": {
+            device_id: {
+                "raw": f"0x{value:02x}",
+                "backlight": bool(value & 0x01),
+                "buttons_locked": bool(value & 0x02),
+                "state_memory": bool(value & 0x04),
+                "current_threshold": bool(value & 0x08),
+            }
+            for device_id, value in sorted(coordinator.light_switch_settings.items())
+        },
         # Firmware update state feeding the `update.*` entities (project
         # rule: every entity-driving field is dumped here). Both maps are
         # empty most of the time — Ajax only lists a hub/device while an
@@ -319,6 +351,8 @@ async def async_get_config_entry_diagnostics(
         # else shows it. Kept from the bypass permission lookup, so it is empty
         # unless bypass switches are on `auto`, and the lookup entry says how it
         # ended when it is, or `not_run` for a space it never ran for.
+        # `visible_tabs` is the member's "View notifications" list: empty means
+        # Ajax sends this account no pushes (None = Ajax did not send the list).
         # Booleans and enum names only.
         "member_push_preferences": coordinator.spaces_api.member_push_preferences,
         "member_push_preferences_lookup": {

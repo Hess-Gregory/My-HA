@@ -46,7 +46,7 @@ class VehicleCoordinator(DataUpdateCoordinator):
     climate_desired_defrost: bool = False
     climate_desired_heating_acc: bool = False
     desired_temperature: int = 72  # Default temperature in Fahrenheit
-    desired_steering_wheel_heat: int = 0  # 0=off, 1=low/on, 2=high
+    desired_steering_wheel_heat: int | None = None  # None=follow heating, 0=off, 1=low/on, 2=high
     desired_driver_seat_comfort: SeatSettings | None = None
     desired_passenger_seat_comfort: SeatSettings | None = None
     desired_left_rear_seat_comfort: SeatSettings | None = None
@@ -455,6 +455,42 @@ class VehicleCoordinator(DataUpdateCoordinator):
         return safely_get_json_value(
             self.data,
             "lastVehicleInfo.vehicleStatusRpt.vehicleStatus.tirePressure.all",
+            bool
+        )
+
+    @property
+    def tire_front_left_on(self) -> bool:
+        """Return if the front left tire pressure warning is on."""
+        return safely_get_json_value(
+            self.data,
+            "lastVehicleInfo.vehicleStatusRpt.vehicleStatus.tirePressure.frontLeft",
+            bool
+        )
+
+    @property
+    def tire_front_right_on(self) -> bool:
+        """Return if the front right tire pressure warning is on."""
+        return safely_get_json_value(
+            self.data,
+            "lastVehicleInfo.vehicleStatusRpt.vehicleStatus.tirePressure.frontRight",
+            bool
+        )
+
+    @property
+    def tire_rear_left_on(self) -> bool:
+        """Return if the rear left tire pressure warning is on."""
+        return safely_get_json_value(
+            self.data,
+            "lastVehicleInfo.vehicleStatusRpt.vehicleStatus.tirePressure.rearLeft",
+            bool
+        )
+
+    @property
+    def tire_rear_right_on(self) -> bool:
+        """Return if the rear right tire pressure warning is on."""
+        return safely_get_json_value(
+            self.data,
+            "lastVehicleInfo.vehicleStatusRpt.vehicleStatus.tirePressure.rearRight",
             bool
         )
 

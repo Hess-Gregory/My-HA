@@ -1,5 +1,7 @@
 """Constants for the Ookla Speedtest integration."""
 
+import os
+
 DOMAIN = "ookla_speedtest"
 
 # Configuration
@@ -14,13 +16,16 @@ CONF_ISP_UL_SPEED = "isp_ul_speed"
 CONF_ENABLE_LATENCY_SENSORS = "enable_latency"
 CONF_ENABLE_COMPLIANCE_SENSORS = "enable_compliance"
 CONF_FALLBACK_TO_CLOSEST = "fallback_to_closest"
+CONF_AUTO_REGISTER_CARDS = "auto_register_cards"
 CONF_SURVEY_NOTIFICATION_VERSION = "survey_notification_version"
 
 DEFAULT_SCAN_INTERVAL = 1440  # minutes (24 hours)
 DEFAULT_ENABLE_LATENCY = False
 DEFAULT_ENABLE_COMPLIANCE = False
 DEFAULT_FALLBACK_TO_CLOSEST = False
+DEFAULT_AUTO_REGISTER_CARDS = False
 STARTUP_DELAY = 60  # seconds - delay before first speedtest in interval mode
+SPEEDTEST_TIMEOUT = 120  # seconds - hard limit for one speedtest CLI run
 
 # One-time feedback survey notification
 SURVEY_NOTIFICATION_ID = f"{DOMAIN}_speed_feedback_survey"
@@ -29,9 +34,17 @@ SURVEY_URL = "https://github.com/soulripper13/hass-speedtest-ookla/discussions/3
 
 # Service
 SERVICE_RUN_SPEEDTEST = "run_speedtest"
+SERVICE_REGISTER_CARD_RESOURCES = "register_card_resources"
+SERVICE_REMOVE_CARD_RESOURCES = "remove_card_resources"
 
 # Paths
-SPEEDTEST_BIN_PATH = "/config/custom_components/ookla_speedtest/bin/speedtest.bin"
+_PACKAGE_DIR = os.path.dirname(os.path.abspath(__file__))
+_LOCAL_BIN_PATH = os.path.join(_PACKAGE_DIR, "bin", "speedtest.bin")
+
+if os.path.exists(_LOCAL_BIN_PATH) or not os.path.exists("/config"):
+    SPEEDTEST_BIN_PATH = _LOCAL_BIN_PATH
+else:
+    SPEEDTEST_BIN_PATH = "/config/custom_components/ookla_speedtest/bin/speedtest.bin"
 
 # Sensor attributes
 ATTR_PING = "ping"

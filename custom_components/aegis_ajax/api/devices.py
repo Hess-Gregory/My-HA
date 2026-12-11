@@ -58,6 +58,10 @@ _UPDATE_TYPE_REMOVE = 3
 PHOD_V2_DEVICE_TYPES: dict[str, int] = {
     "motion_cam": 1,
     "motion_cam_phod": 1,
+    "motion_cam_superior_phod": 1,
+    "motion_cam_s_phod": 1,
+    "motion_cam_s_phod_am": 1,
+    "motion_cam_g3": 1,
     "motion_cam_outdoor": 2,
     "motion_cam_outdoor_phod": 2,
     "motion_cam_outdoor_two_four_phod": 2,
@@ -244,6 +248,17 @@ def _video_edge_interfaces(video_edge: Any) -> list[dict[str, Any]]:  # noqa: AN
     return interfaces
 
 
+def _cancel_stream(stream: Any) -> None:  # noqa: ANN401
+    """End a one-shot read's stream once we have what we came for.
+
+    These reads take the first snapshot and return, which leaves the call open
+    on the server until its deadline. Cancelling releases it right away.
+    """
+    cancel = getattr(stream, "cancel", None)
+    if cancel is not None:
+        cancel()
+
+
 class DevicesApi:
     """API operations for devices."""
 
@@ -357,44 +372,47 @@ class DevicesApi:
         request = request_pb2.StreamHubDeviceRequest(hub_id=hub_id, hub_device_id=hub_device_id)
         stream = stub.execute(request, metadata=metadata, timeout=10)
 
-        async for msg in stream:
-            if msg.HasField("success"):
-                if msg.success.WhichOneof("success") == "snapshot":
-                    hub_device = msg.success.snapshot.hub_device
-                    temperature = devices_parser.parse_hub_device_temperature(hub_device)
-                    if temperature is None:
-                        # #229 proto-drift probe: our HubDevice proto models only
-                        # the `_mini` curtain-outdoor variant. If a Base/Plus unit
-                        # populates a oneof case we don't know (or one without a
-                        # `device_temperature`), the value silently vanishes. Log
-                        # the actual case so we can extend the proto from a real
-                        # device's response (cf. #206).
-                        #
-                        # `case=None` on its own cannot say whether the family is
-                        # missing from our definitions or the device simply sent
-                        # nothing, so report the unknown-field numbers alongside
-                        # it: an unmodelled case leaves its wire number there and
-                        # names itself (#408).
-                        case = (
-                            hub_device.WhichOneof("device")
-                            if hasattr(hub_device, "WhichOneof")
-                            else None
-                        )
-                        _LOGGER.debug(
-                            "StreamHubDevice for %s: no temperature; "
-                            "HubDevice oneof case=%r unmodelled_case_numbers=%s",
-                            hub_device_id,
-                            case,
-                            devices_parser.unmodelled_device_case_numbers(hub_device),
-                        )
-                    return temperature
-            elif msg.HasField("failure"):
-                _LOGGER.debug(
-                    "StreamHubDevice failed for device %s: %s",
-                    hub_device_id,
-                    msg.failure,
-                )
-                break
+        try:
+            async for msg in stream:
+                if msg.HasField("success"):
+                    if msg.success.WhichOneof("success") == "snapshot":
+                        hub_device = msg.success.snapshot.hub_device
+                        temperature = devices_parser.parse_hub_device_temperature(hub_device)
+                        if temperature is None:
+                            # #229 proto-drift probe: our HubDevice proto models only
+                            # the `_mini` curtain-outdoor variant. If a Base/Plus unit
+                            # populates a oneof case we don't know (or one without a
+                            # `device_temperature`), the value silently vanishes. Log
+                            # the actual case so we can extend the proto from a real
+                            # device's response (cf. #206).
+                            #
+                            # `case=None` on its own cannot say whether the family is
+                            # missing from our definitions or the device simply sent
+                            # nothing, so report the unknown-field numbers alongside
+                            # it: an unmodelled case leaves its wire number there and
+                            # names itself (#408).
+                            case = (
+                                hub_device.WhichOneof("device")
+                                if hasattr(hub_device, "WhichOneof")
+                                else None
+                            )
+                            _LOGGER.debug(
+                                "StreamHubDevice for %s: no temperature; "
+                                "HubDevice oneof case=%r unmodelled_case_numbers=%s",
+                                hub_device_id,
+                                case,
+                                devices_parser.unmodelled_device_case_numbers(hub_device),
+                            )
+                        return temperature
+                elif msg.HasField("failure"):
+                    _LOGGER.debug(
+                        "StreamHubDevice failed for device %s: %s",
+                        hub_device_id,
+                        msg.failure,
+                    )
+                    break
+        finally:
+            _cancel_stream(stream)
         return None
 
     async def get_hub_device_siren_settings(
@@ -422,21 +440,24 @@ class DevicesApi:
         request = request_pb2.StreamHubDeviceRequest(hub_id=hub_id, hub_device_id=hub_device_id)
         stream = stub.execute(request, metadata=metadata, timeout=10)
 
-        async for msg in stream:
-            if msg.HasField("success"):
-                if msg.success.WhichOneof("success") == "snapshot":
-                    hub_device = msg.success.snapshot.hub_device
-                    settings = devices_parser.parse_hub_device_siren_settings(hub_device)
-                    if not settings:
-                        _log_empty_siren_settings(hub_device_id, hub_device)
-                    return settings
-            elif msg.HasField("failure"):
-                _LOGGER.debug(
-                    "StreamHubDevice (siren settings) failed for device %s: %s",
-                    hub_device_id,
-                    msg.failure,
-                )
-                break
+        try:
+            async for msg in stream:
+                if msg.HasField("success"):
+                    if msg.success.WhichOneof("success") == "snapshot":
+                        hub_device = msg.success.snapshot.hub_device
+                        settings = devices_parser.parse_hub_device_siren_settings(hub_device)
+                        if not settings:
+                            _log_empty_siren_settings(hub_device_id, hub_device)
+                        return settings
+                elif msg.HasField("failure"):
+                    _LOGGER.debug(
+                        "StreamHubDevice (siren settings) failed for device %s: %s",
+                        hub_device_id,
+                        msg.failure,
+                    )
+                    break
+        finally:
+            _cancel_stream(stream)
         return {}
 
     async def get_video_edge_onvif_rtsp_settings(
@@ -978,8 +999,8 @@ class DevicesApi:
             await self._device_bypass(command)
         elif command.action == "siren_settings":
             await self._update_siren_settings(command)
-        elif command.action == "night_mode_arm":
-            await self._update_night_mode_arm(command)
+        elif command.action in ("night_mode_arm", "always_active"):
+            await self._update_arming_setting(command)
         else:
             raise DeviceCommandError(f"Unknown device command action: {command.action}")
 
@@ -1033,15 +1054,18 @@ class DevicesApi:
             command.siren_volume_level,
         )
 
-    async def _update_night_mode_arm(self, command: DeviceCommand) -> None:
-        """Change a detector's "Arm in Night Mode" setting via UpdateHubDevice (#579).
+    async def _update_arming_setting(self, command: DeviceCommand) -> None:
+        """Change one of a detector's arming settings via UpdateHubDevice.
 
-        Same request as the Ajax app's toggle: one `Update` carrying only
-        `CommonArmingPartSettings.night_mode_arm`. The field is `optional`, so
-        the detector's other arming settings (delays, arming mode) are left
-        alone. Needs device-edit permission, like the siren settings.
+        "Arm in Night Mode" (#579) or "Always active" (#689), named by the
+        command's action. Same request as the Ajax app's toggle: one `Update`
+        carrying only that field of `CommonArmingPartSettings`. Both fields
+        are `optional`, so the detector's other arming settings (delays,
+        arming mode) are left alone. Needs device-edit permission, like the
+        siren settings.
         """
         from systems.ajax.api.ecosystem.v2.commonmodels.device.common import (  # noqa: PLC0415
+            always_active_pb2,
             common_arming_part_pb2,
         )
         from systems.ajax.api.ecosystem.v2.hubsvc.commonmodels.device import (  # noqa: PLC0415
@@ -1052,16 +1076,20 @@ class DevicesApi:
             request_pb2,
         )
 
-        if command.night_mode_arm is None:
-            raise DeviceCommandError("night_mode_arm command requires a value")
+        setting = command.action
+        enable = getattr(command, setting)
+        if enable is None:
+            raise DeviceCommandError(f"{setting} command requires a value")
         part = common_arming_part_pb2.CommonArmingPart
-        settings = part.CommonArmingPartSettings(
-            night_mode_arm=(
-                part.NIGHT_MODE_ARM_ENABLED
-                if command.night_mode_arm
-                else part.NIGHT_MODE_ARM_DISABLED
+        if setting == "night_mode_arm":
+            value = part.NIGHT_MODE_ARM_ENABLED if enable else part.NIGHT_MODE_ARM_DISABLED
+        else:
+            value = (
+                always_active_pb2.ALWAYS_ACTIVE_ENABLED
+                if enable
+                else always_active_pb2.ALWAYS_ACTIVE_DISABLED
             )
-        )
+        settings = part.CommonArmingPartSettings(**{setting: value})
         channel = self._client._get_channel()
         metadata = self._client._session.get_call_metadata()
         stub = endpoint_pb2_grpc.UpdateHubDeviceServiceStub(channel)
@@ -1074,8 +1102,27 @@ class DevicesApi:
         response = await stub.execute(request, metadata=metadata, timeout=15)
         if response.HasField("failure"):
             error = response.failure.WhichOneof("error") or "unknown"
-            raise DeviceCommandError(f"night_mode_arm: {error}", reason=error)
-        _LOGGER.debug("Device %s night_mode_arm=%s OK", command.device_id, command.night_mode_arm)
+            # Logged as well as raised: the write of "Always active" is
+            # unverified on real hardware, so a report needs the sent bytes.
+            _LOGGER.debug(
+                "Device %s (%s) %s=%s refused: %s (settings %s, answer %s)",
+                command.device_id,
+                command.device_type,
+                setting,
+                enable,
+                error,
+                settings.SerializeToString().hex(),
+                response.failure.SerializeToString().hex(),
+            )
+            raise DeviceCommandError(f"{setting}: {error}", reason=error)
+        _LOGGER.debug(
+            "Device %s (%s) %s=%s OK (settings %s)",
+            command.device_id,
+            command.device_type,
+            setting,
+            enable,
+            settings.SerializeToString().hex(),
+        )
 
     async def _device_bypass(self, command: DeviceCommand) -> None:
         """Deactivate / reactivate a device via DeviceCommandDeviceBypass (#338).
@@ -1104,11 +1151,15 @@ class DevicesApi:
             request_pb2,
         )
 
-        bypass_type = (
-            request_pb2.DeviceCommandDeviceBypassRequest.BYPASS_ENGINEERING_SENSOR
-            if command.bypass_enable
-            else request_pb2.DeviceCommandDeviceBypassRequest.BYPASS_ENGINEERING_DISABLE
-        )
+        # The one-time family mirrors the permanent one, and the Ajax app
+        # clears each with its own value (#694).
+        bypass = request_pb2.DeviceCommandDeviceBypassRequest
+        bypass_type = {
+            (True, False): bypass.BYPASS_ENGINEERING_SENSOR,
+            (False, False): bypass.BYPASS_ENGINEERING_DISABLE,
+            (True, True): bypass.BYPASS_ONE_TIME_SENSOR,
+            (False, True): bypass.BYPASS_ONE_TIME_DISABLE,
+        }[bool(command.bypass_enable), command.bypass_once]
         channel = self._client._get_channel()
         metadata = self._client._session.get_call_metadata()
         stub = endpoint_pb2_grpc.DeviceCommandDeviceBypassServiceStub(channel)
@@ -1122,7 +1173,12 @@ class DevicesApi:
         if response.HasField("failure"):
             error = response.failure.WhichOneof("error") or "unknown"
             raise DeviceCommandError(f"bypass: {error}", reason=error)
-        _LOGGER.debug("Device %s bypass=%s OK", command.device_id, bool(command.bypass_enable))
+        _LOGGER.debug(
+            "Device %s bypass=%s once=%s OK",
+            command.device_id,
+            bool(command.bypass_enable),
+            command.bypass_once,
+        )
 
     async def _device_on(self, command: DeviceCommand) -> None:
         from v3.mobilegwsvc.service.device_command_device_on import (  # noqa: PLC0415

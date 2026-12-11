@@ -52,6 +52,8 @@ DEPENDENT_ALEXA_COMPONENTS = [
     "light",
     "binary_sensor",
     "select",
+    "number",
+    "button",
 ]
 
 HTTP_COOKIE_HEADER = "# HTTP Cookie File"
@@ -75,6 +77,16 @@ CONF_OAUTH = "oauth"
 CONF_USE_REPORTED_DOMAIN = "use_reported_domain"
 DATA_LISTENER = "listener"
 
+CONFIG_ENTRY_OPTION_KEYS = (
+    CONF_PUBLIC_URL,
+    CONF_INCLUDE_DEVICES,
+    CONF_EXCLUDE_DEVICES,
+    CONF_SCAN_INTERVAL,
+    CONF_QUEUE_DELAY,
+    CONF_EXTENDED_ENTITY_DISCOVERY,
+    CONF_DEBUG,
+)
+
 EXCEPTION_TEMPLATE = "An exception of type {0} occurred. Arguments:\n{1!r}"
 
 DEFAULT_DEBUG = False
@@ -94,6 +106,21 @@ SERVICE_FORCE_LOGOUT = "force_logout"
 SERVICE_ENABLE_NETWORK_DISCOVERY = "enable_network_discovery"
 SERVICE_AMAZON_KIDS_ENABLE = "amazon_kids_enable"
 SERVICE_AMAZON_KIDS_DISABLE = "amazon_kids_disable"
+SERVICE_REPEAT_LAST_MESSAGE = "repeat_last_message"
+SERVICE_CREATE_ALARM = "create_alarm"
+SERVICE_ENABLE_ALARM = "enable_alarm"
+SERVICE_DISABLE_ALARM = "disable_alarm"
+SERVICE_DELETE_ALARM = "delete_alarm"
+SERVICE_SKIP_NEXT_ALARM = "skip_next_alarm"
+SERVICE_GET_SMART_HOME_GROUPS = "get_smart_home_groups"
+SERVICE_CREATE_SMART_HOME_GROUP = "create_smart_home_group"
+SERVICE_RENAME_SMART_HOME_GROUP = "rename_smart_home_group"
+SERVICE_SET_SMART_HOME_GROUP_MEMBERS = "set_smart_home_group_members"
+SERVICE_DELETE_SMART_HOME_GROUP = "delete_smart_home_group"
+SERVICE_RENAME_SMART_HOME_DEVICE = "rename_smart_home_device"
+SERVICE_SET_SMART_HOME_DEVICE_ENABLED = "set_smart_home_device_enabled"
+SERVICE_FORGET_SMART_HOME_DEVICE = "forget_smart_home_device"
+SERVICE_DISCOVER_SMART_HOME_DEVICES = "discover_smart_home_devices"
 
 # Backoff durations for the last-called probe worker
 LAST_CALLED_429_BACKOFF_INITIAL_S = 30.0
@@ -167,6 +194,14 @@ ATTR_EMAIL = "email"
 ATTR_ENTITY_ID = "entity_id"
 ATTR_NUM_ENTRIES = "entries"
 ATTR_CHILD = "child"
+ATTR_ALARM_ID = "alarm_id"
+ATTR_TIME = "time"
+ATTR_DAYS = "days"
+ATTR_NAME = "name"
+ATTR_GROUP_ID = "group_id"
+ATTR_APPLIANCE_IDS = "appliance_ids"
+ATTR_ENDPOINT_ID = "endpoint_id"
+ATTR_ENABLED = "enabled"
 COMMON_BUCKET_COUNTS = (
     "accounts",
     "devices",
@@ -240,8 +275,9 @@ ALEXA_UNIT_CONVERSION = {
 ALEXA_ICON_CONVERSION = {
     "Alexa.AirQuality.CarbonMonoxide": "mdi:molecule-co",
     "Alexa.AirQuality.Humidity": "mdi:water-percent",
-    "Alexa.AirQuality.IndoorAirQuality": "mdi:numeric",
+    "Alexa.AirQuality.IndoorAirQuality": "mdi:gauge",
     "Alexa.AirQuality.ParticulateMatter": "mdi:blur",
+    "Alexa.AirQuality.ParticulateMatterPM10": "mdi:blur",
     "Alexa.AirQuality.VolatileOrganicCompounds": "mdi:air-filter",
 }
 ALEXA_ICON_DEFAULT = "mdi:molecule"
@@ -250,9 +286,11 @@ ALEXA_ICON_DEFAULT = "mdi:molecule"
 # Maps Alexa sensor types to Home Assistant SensorDeviceClass
 ALEXA_AIR_QUALITY_DEVICE_CLASS = {
     "Alexa.AirQuality.ParticulateMatter": "pm25",
+    "Alexa.AirQuality.ParticulateMatterPM10": "pm10",
     "Alexa.AirQuality.CarbonMonoxide": "carbon_monoxide",
     "Alexa.AirQuality.IndoorAirQuality": "aqi",
-    "Alexa.AirQuality.VolatileOrganicCompounds": "aqi",
+    # Amazon reports a unitless VOC index, so no concentration device class applies.
+    "Alexa.AirQuality.VolatileOrganicCompounds": None,
     "Alexa.AirQuality.Humidity": "humidity",
 }
 
@@ -374,6 +412,7 @@ MODEL_IDS = {
     "A32DDESGESSHZA": "Echo Dot (Gen3)",
     "A32DOYMUN6DTXA": "Echo Dot (Gen3)",
     "A339L426Y220I4": "Teufel Radio",
+    "A345JHMQDGG1M5": "Echo Show 8 (Gen4)",
     "A347G2JC8I4HC7": "Roav Car Charger Pro",
     "A37CFAHI1O0CXT": "Logitech Blast",
     "A37M7RU8Z6ZFB": "Garmin Speak",
@@ -405,7 +444,7 @@ MODEL_IDS = {
     "A3R9S4ZZECZ6YL": "Fire Tablet HD 10",
     "A3RBAYBE7VM004": "Echo Studio",
     "A3RCTOK2V0A4ZG": "LG TV",
-    "A3RMGO6LYLH7YN": "Echo Dot (Gen4)",
+    "A3RMGO6LYLH7YN": "Echo (Gen4)",
     "A3S5BH2HU6VAYF": "Echo Dot (Gen2)",
     "A3SSG6GR8UU7SN": "Echo Sub",
     "A3SSWQ04XYPXBH": "Generic Tablet",

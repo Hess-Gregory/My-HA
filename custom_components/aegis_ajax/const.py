@@ -4,6 +4,15 @@ from enum import IntEnum, StrEnum
 
 DOMAIN = "aegis_ajax"
 
+# Config-entry account roles. A primary account owns the read/state stream;
+# commands-only accounts authenticate separately and expose only their own
+# alarm panel commands while reading state from the selected primary entry.
+CONF_ACCOUNT_ROLE = "account_role"
+CONF_PRIMARY_ENTRY_ID = "primary_entry_id"
+CONF_ACCOUNT_LABEL = "account_label"
+ACCOUNT_ROLE_PRIMARY = "primary"
+ACCOUNT_ROLE_COMMANDS_ONLY = "commands_only"
+
 # FCM rejection marker (#227, #464). Records the SHA-256 fingerprint of the
 # most recent credential set that Firebase Installations terminally rejected,
 # so the integration does not re-hit the Firebase project on every restart
@@ -134,6 +143,7 @@ APP_LABEL_TO_ANDROID_PACKAGE: dict[str, str] = {
     "Ajax": "com.ajaxsystems",
     "ajax_pro": "com.ajaxsystems.pro",
     "AIKO": "com.ajaxsystems.aiko",
+    "G4S_SHIELDalarm": "com.ajaxsystems.g4s",
     "Protegim_alarma": "com.ajaxsystems.protegim",
 }
 
@@ -198,8 +208,37 @@ HUB_DEVICE_TEMPERATURE_DEVICE_TYPES = frozenset(
         "motion_protect_curtain_outdoor_plus",
         "motion_protect_outdoor",
         "motion_cam_outdoor_phod",
+        "transmitter",
     }
 )
+
+# LightSwitch models whose "Lock switch buttons" setting rides HTS key 0x34
+# (#641). Bit 1 of that byte is the lock; bits 0, 2 and 3 are backlight, state
+# memory and the current threshold, so a write must keep them as reported.
+# Older LightSwitch rows report the lock on 0x4b instead and are left alone.
+LIGHT_SWITCH_BUTTON_LOCK_DEVICE_TYPES = frozenset(
+    {
+        "light_switch",
+        "light_switch_one_gang",
+        "light_switch_one_gang_na",
+        "light_switch_2_way",
+        "light_switch_crossover",
+        "light_switch_three_way_na",
+        "light_switch_two_gang",
+        "light_switch_two_channel_two_way",
+        "light_switch_four_way_na",
+    }
+)
+LIGHT_SWITCH_SETTINGS_KEY = 0x34
+LIGHT_SWITCH_LEGACY_LOCK_KEY = 0x4B
+LIGHT_SWITCH_BUTTONS_LOCKED_BIT = 0x02
+LIGHT_SWITCH_OBJECT_TYPE = 0x44
+
+# A MultiTransmitter wired input keeps "Always active" as its own hub
+# parameter (#689): the settings request used for wireless detectors is
+# refused for it, so it is written over HTS like the app does.
+WIRE_INPUT_MT_OBJECT_TYPE = 0x1D
+WIRE_INPUT_MT_ALWAYS_ACTIVE_KEY = 0x40
 
 
 class SecurityState(IntEnum):
@@ -339,6 +378,10 @@ SIREN_SETTINGS_CONFIRM_DELAY = 5.0
 # the same oneof but have not been observed on hardware; they are folded the
 # same way because every one of them means "protection is off here", and
 # under-reporting that is the failure mode this fix exists to remove.
+# Modes of the `deactivate_device` action (#694).
+DEACTIVATE_MODE_PERMANENTLY = "permanently"
+DEACTIVATE_MODE_ONCE = "once"
+
 DEACTIVATION_STATUS_KEYS: tuple[str, ...] = (
     "temporary_deactivation_whole",
     "temporary_deactivation_tamper",
@@ -379,6 +422,11 @@ CONF_FORCE_ARM = "force_arm"
 # Defaults to True to preserve the discovery path for existing Alexa users.
 CONF_EXPOSE_ARM_HOME = "expose_arm_home"
 DEFAULT_EXPOSE_ARM_HOME = True
+# With "Use PIN code" on, whether arming also needs the PIN (#642). Off keeps
+# the keypad for disarm only, the way HA's own manual / template panels behave
+# with `code_arm_required: false`. Default True: nothing changes for existing PINs.
+CONF_ARM_REQUIRES_PIN = "arm_requires_pin"
+DEFAULT_ARM_REQUIRES_PIN = True
 # Show the hub's exit / entry delays as the panel's `arming` / `pending`
 # states (#454), driven by the hub's own HTS delay events. Opt-in and default
 # OFF: with it on, automations keyed on `armed_*` fire once the exit delay
@@ -423,7 +471,7 @@ EVENT_DOMAIN = f"{DOMAIN}_event"
 RAW_TAG_TO_SECURITY_STATE: dict[str, SecurityState] = {
     # HubEventTag tags (sub-incidents that imply a space-level transition)
     "arm": SecurityState.ARMED,
-    "arm_attempt": SecurityState.ARMED,
+    # `arm_attempt` is absent on purpose: the hub refused it, nothing changed (#702).
     "arm_with_malfunctions": SecurityState.ARMED,
     "disarm": SecurityState.DISARMED,
     "duress_disarm": SecurityState.DISARMED,
@@ -477,6 +525,15 @@ INTRUSION_ALARM_RAW_TAGS: frozenset[str] = frozenset(
     {"intrusion_alarm", "intrusion_alarm_confirmed"}
 )
 
+# Detector tags that also mean an intrusion alarm, but only when Ajax files
+# the notification under its alarm category (#676): an armed door opening
+# arrives tagged `door_opened`, not `intrusion_alarm`. The same tag outside
+# that category (a chime, an activity notice) is not an alarm.
+ALARM_CATEGORY_INTRUSION_RAW_TAGS: frozenset[str] = frozenset(
+    {"door_opened", "motion_detected", "glass_break_detected"}
+)
+PUSH_CATEGORY_ALARM = "alarm"
+
 # HA event types that signal a security-state change. Used by the FCM event
 # path to nudge the snapshot-backed re-read (#284/#287): a push tells (at
 # most) one group's new state, while a scenario / keypad / fob action can
@@ -491,7 +548,7 @@ SECURITY_STATE_EVENT_TYPES: frozenset[str] = frozenset(
 HUB_EVENT_TAG_MAP: dict[str, str] = {
     # Arming
     "arm": "arm",
-    "arm_attempt": "arm",
+    "arm_attempt": "arm_failed",
     "arm_with_malfunctions": "arm",
     "group_arm": "arm",
     "group_arm_with_malfunctions": "arm",
@@ -533,6 +590,10 @@ HUB_EVENT_TAG_MAP: dict[str, str] = {
     "motion_detected": "motion",
     # Door
     "door_opened": "door_open",
+    # DoorProtect Plus accelerometer (#715): the device stream did not report them,
+    # the push is the only signal, so it also flips the binary sensor briefly.
+    "shock_detected": "vibration",
+    "tilt_detected": "tilt",
     # Doorbell — Wireless DoorBell SKU (#119). The MotionCam Video
     # Doorbell fires its own ring through `VideoEventQualifier` instead;
     # see `VIDEO_EVENT_TAG_MAP` below.
@@ -641,6 +702,8 @@ TAG_PRIORITY: dict[str, int] = {
     "car_detected": 80,
     "pet_detected": 80,
     "door_opened": 80,
+    "shock_detected": 80,
+    "tilt_detected": 80,
     "ring_button_pressed": 80,
     "doorbell_pressed": 80,
     # Tier 50 — user-driven space transitions
@@ -758,6 +821,11 @@ MOTION_EVENT_TYPE = "motion"
 # the same sub-key means unrelated things on other families (on a DoorProtect
 # Plus it is a roller-shutter-online flag).
 BUTTON_PRESS_EVENT_TYPE = "pressed"
+
+# A pass or code at a KeyPad Outdoor or TouchScreen (#686). The hub sends no
+# push for a pass that only opens a door; the keypad's own status row is the
+# only trace, so this rides the status stream like the Button press.
+KEYPAD_ACCESS_EVENT_TYPE = "access"
 
 # Maps a DeviceCommand failure-oneof case (what the hub returned) to a
 # translated `exceptions.*` message key. Unmapped reasons fall back to

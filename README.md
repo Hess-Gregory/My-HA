@@ -255,3 +255,35 @@ Analyse complète : réparations (aucune), journal d'erreurs, mises à jour, int
 - **Nettoyage** : 3 balises iBeacon fantômes (`multi_role 9EB8 / 393A / 3A10`, adresses aléatoires de téléphones) supprimées ; navigateur Browser Mod `59a39768-1e3bd7e4` (plus utilisé) désenregistré.
 - **BLUETTI** : intégration patchée (voir `packages/camionnette.md`) ; le cloud BLUETTI a coupé temporairement son API Home Assistant (ticket GitHub #227).
 - **À faire par Gregory** : Todoist renvoie 403 → renouveler le jeton (Paramètres → Appareils et services → Todoist → Reconfigurer) ; clé Bluetooth USB Realtek instable (rallonge USB / autre port conseillé) ; `fontawesome` signalé retiré du Marketplace et non utilisé dans les dashboards → peut être désinstallé.
+
+### Intégrations tierces installées (12/12/2026)
+HACS a été retiré (remplacé par le Marketplace intégré à Home Assistant). Versions présentes :
+
+| Dossier | Nom | Version |
+|---|---|---|
+| `aegis_ajax` | Aegis for Ajax | 1.36.0 |
+| `ajax_uart` | Ajax UART | 0.1.0 |
+| `alexa_media` | Alexa Media Player | 5.24.1 |
+| `blitzortung` | Blitzortung | 1.9.0 |
+| `bluetti` | BLUETTI | 1.0.6 |
+| `bosch_shc` | Bosch SHC | 0.12.50 |
+| `bpost` | bpost | 0.1.0 |
+| `browser_mod` | Browser mod | 3.5.0 |
+| `bticino_intercom` | BTicino Classe 100X/300X | 2.0.2 |
+| `card_builder` | Card Builder | 2.6.0 |
+| `custom_icons` | Custom Icons | 1.0.1 |
+| `fontawesome` | Fontawesome icons | 2.3.0 |
+| `grocy` | Grocy | 2.4.1 |
+| `ha_kia_hyundai` | Kia/Hyundai/Genesis (USA) | 3.3.9 |
+| `huesyncbox` | Philips Hue Play Sync devices | 3.2.4 |
+| `irm_kmi` | IRM KMI Weather Belgium | 0.3.4 |
+| `jura` | JURA Coffee Machines | 1.2.2 |
+| `kia_connect` | Kia Connected Services | 0.1.7 |
+| `kmi_weather_radar_beta` | KMI Weather Radar Beta | 0.1.7 |
+| `ookla_speedtest` | Ookla Speedtest | 3.1.6 |
+| `reolink` | Reolink | 2026.10.1.1 |
+| `simple_sticky_note` | Simple Sticky Note | 3.1.0 |
+| `smartir` | SmartIR | 1.18.2 |
+| `sonoff` | Sonoff | 3.13.3 |
+| `spotifyplus` | SpotifyPlus | v1.0.226 |
+| `ui_lovelace_minimalist` | UI Lovelace Minimalist | v1.5.10 |

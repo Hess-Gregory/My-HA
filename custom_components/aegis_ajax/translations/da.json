@@ -7,12 +7,18 @@
                 "data": {
                     "email": "E-mail",
                     "password": "Adgangskode",
-                    "app_label": "App-navn (co-branded appnavn)"
+                    "app_label": "App-navn (co-branded appnavn)",
+                    "account_role": "Kontorolle",
+                    "primary_entry_id": "Primær Aegis-konto",
+                    "account_label": "Etiket til kommando-konto"
                 },
                 "data_description": {
                     "email": "Den e-mail, du bruger til at logge ind i Ajax-appen.",
                     "password": "Adgangskoden til din Ajax-konto. Home Assistant gemmer kun en hash af den.",
-                    "app_label": "Den app, din konto hører til: Ajax eller en co-branded app. Se README, hvis du er i tvivl."
+                    "app_label": "Den app, din konto hører til: Ajax eller en co-branded app. Se README, hvis du er i tvivl.",
+                    "account_role": "Behold den normale primære konto, eller tilføj en konto kun til kommandoer, der deler status med en valgt primær konto.",
+                    "primary_entry_id": "Vælg den eksisterende primære Aegis-konto, hvis delte områder denne konto må styre.",
+                    "account_label": "En kort etiket, der vises på det ekstra alarmpanel."
                 }
             },
             "2fa": {
@@ -37,7 +43,7 @@
             },
             "reconfigure": {
                 "title": "Genkonfigurer Aegis for Ajax",
-                "description": "Opdater dine kontooplysninger.",
+                "description": "Opdater dine kontooplysninger. Bagefter kan du ændre, hvilke områder denne post omfatter.",
                 "data": {
                     "email": "E-mail",
                     "password": "Adgangskode",
@@ -84,15 +90,19 @@
             "invalid_auth": "Forkert e-mail eller adgangskode.",
             "invalid_totp": "Forkert TOTP-kode. Prøv igen.",
             "cannot_connect": "Kan ikke oprette forbindelse til Ajax-serverne.",
-            "client_rejected": "Ajax afviser denne version af Aegis for Ajax. Opdater integrationen i HACS, genstart Home Assistant og prøv igen.",
-            "unknown": "Der opstod en uventet fejl."
+            "client_rejected": "Ajax afviser denne version af Aegis for Ajax. Opdater integrationen, genstart Home Assistant og prøv igen.",
+            "unknown": "Der opstod en uventet fejl.",
+            "primary_account_required": "Vælg en eksisterende primær Aegis-konto.",
+            "account_label_required": "Indtast en etiket til denne kommando-konto.",
+            "spaces_must_match_primary": "Vælg kun områder fra den primære konto.",
+            "spaces_used_by_commands_account": "En kommando-konto bruger et område, du har fjernet. Fjern først det område fra kommando-kontoen. Hvis det er kontoens eneste område, så slet kontoen."
         },
         "abort": {
             "already_configured": "Denne konto er allerede konfigureret.",
             "already_in_progress": "Konfiguration er allerede i gang. Fuldfør eller annuller det eksisterende forløb.",
             "account_locked": "Kontoen er låst. Prøv igen senere.",
             "reauth_successful": "Genautentificering gennemført.",
-            "reconfigure_successful": "Loginoplysningerne er opdateret.",
+            "reconfigure_successful": "Ændringerne er gemt.",
             "cannot_connect": "Kan ikke oprette forbindelse til Ajax-serverne."
         }
     },
@@ -108,6 +118,7 @@
                     "cloud_video": "Livevisning via skyen for videokameraer (eksperimentel)",
                     "use_pin_code": "Kræv PIN-kode ved aktivering/deaktivering",
                     "pin_code": "PIN-kode",
+                    "arm_requires_pin": "Kræv også PIN-kode ved aktivering",
                     "fcm_project_id": "FCM-projekt-ID (til pushnotifikationer)",
                     "fcm_app_id": "FCM-app-ID",
                     "fcm_api_key": "FCM-API-nøgle",
@@ -124,6 +135,7 @@
                 "data_description": {
                     "bypass_switches": "Bypass-kontakter gør det muligt at deaktivere en enhed, før systemet aktiveres. \"Auto\" opretter dem kun, hvis din Ajax-konto har tilladelse til at deaktivere enheder.",
                     "expose_arm_home": "Tilføjer en \"Aktiver hjemme\"-mulighed til alarmpanelet. Den spejler natfunktionen og er primært nødvendig til Amazon Alexa eller Nabu Casa Cloud. Slå den fra for at skjule den ekstra knap, hvis du ikke bruger disse.",
+                    "arm_requires_pin": "Fra: aktivering sker med ét tryk, og PIN-koden kræves kun ved deaktivering. Gælder kun, når PIN-kode er slået til.",
                     "delay_panel_states": "Når denne er slået til, viser alarmpanelet \"aktiverer\", mens hub'en kører en detektors \"Forsinkelse ved udgang\", og \"afventer\", mens en \"Forsinkelse ved indgang\" kører — begge dele styres af hub'ens egne signaler, ikke af en timer fra vores side. Detektorer uden forsinkelse (Instant Alarm) er allerede aktive under \"aktiverer\". Automatiseringer, der venter på \"armed_away\", udløses, når udgangsforsinkelsen er afsluttet. Hub'ens rå status ligger fortsat i attributten \"hub_state\".",
                     "cloud_video": "Tilføjer et kamera med livevisning for hvert Ajax-videokamera, streamet via Ajax-skyen, som appen gør hjemmefra, så det også virker, når Home Assistant ikke er på kameraets netværk. Eksperimentel: virker måske ikke med alle kameraer endnu. Hver visning åbner én videosession; intet kører, mens ingen ser med.",
                     "disable_push_warning": "Slå denne til, hvis du bevidst kører uden push. Den skjuler den gentagne \"FCM ikke konfigureret\"-påmindelse og reparationskortet. Hændelser i realtid (dørklokke, aktiver/deaktiver, alarm, bevægelse) når stadig ikke Home Assistant, før du konfigurerer FCM.",
@@ -153,6 +165,10 @@
                 "entity_id": {
                     "name": "Enhed",
                     "description": "Alarmpanel-enhed der skal tvangsaktiveres. Hvis udeladt, aktiveres alle paneler."
+                },
+                "code": {
+                    "name": "Alarmens PIN-kode",
+                    "description": "PIN-koden fra Aegis-indstillingerne, hvis aktiveret. Valgfri i overgangsperioden: en manglende eller ugyldig kode giver kun en advarsel under Reparationer."
                 }
             }
         },
@@ -163,6 +179,10 @@
                 "entity_id": {
                     "name": "Enhed",
                     "description": "Alarmpanel-enhed der skal tvangsaktiveres i natfunktion. Hvis udeladt, aktiveres alle paneler."
+                },
+                "code": {
+                    "name": "Alarmens PIN-kode",
+                    "description": "PIN-koden fra Aegis-indstillingerne, hvis aktiveret. Valgfri i overgangsperioden: en manglende eller ugyldig kode giver kun en advarsel under Reparationer."
                 }
             }
         },
@@ -170,6 +190,10 @@
             "name": "Deaktiver natfunktion",
             "description": "Afslut natfunktion, mens uafhængigt aktiverede (fraværs-) grupper forbliver aktiveret. I modsætning til en fuld deaktivering nedjusterer denne handling kun natfunktionsgrupperne — Ajax' indbyggede \"deaktiver natfunktion\"-handling.",
             "fields": {
+                "code": {
+                    "name": "Alarmens PIN-kode",
+                    "description": "PIN-kode fra Aegis-indstillingerne. Påkrævet når PIN-koden er slået til: en manglende eller forkert kode afvises, som ved en normal frakobling."
+                },
                 "entity_id": {
                     "name": "Enhed",
                     "description": "Alarmpanel-enhed for det space, der skal deaktiveres fra natfunktion. Hvis udeladt, gælder det alle paneler."
@@ -267,6 +291,16 @@
                     "description": "Påkrævet når mere end én Aegis-konto er konfigureret."
                 }
             }
+        },
+        "deactivate_device": {
+            "name": "Deaktiver enhed",
+            "description": "Tager en enhed ud af alarmen, ligesom dens kontakt Bypass, med valg af varighed: indtil nogen aktiverer den igen eller kun indtil næste frakobling.",
+            "fields": {
+                "mode": {
+                    "name": "Tilstand",
+                    "description": "\"Én gang\" varer indtil næste frakobling, og derefter er enheden selv med igen. \"Permanent\" er det, kontakten gør, når den tændes."
+                }
+            }
         }
     },
     "issues": {
@@ -348,7 +382,7 @@
         },
         "client_rejected": {
             "title": "Ajax afviser denne version af Aegis for Ajax",
-            "description": "Ajax-serverne er holdt op med at acceptere forespørgsler fra denne version af integrationen, så den kan ikke logge ind, opdatere tilstande eller sende kommandoer. Din konto og dine loginoplysninger er i orden. Opdater Aegis for Ajax i HACS til den nyeste version, og genstart Home Assistant. Denne reparation forsvinder af sig selv, når Ajax accepterer integrationen igen."
+            "description": "Ajax-serverne er holdt op med at acceptere forespørgsler fra denne version af integrationen, så den kan ikke logge ind, opdatere tilstande eller sende kommandoer. Din konto og dine loginoplysninger er i orden. Opdater Aegis for Ajax til den nyeste version, og genstart Home Assistant. Denne reparation forsvinder af sig selv, når Ajax accepterer integrationen igen."
         },
         "fcm_never_delivered": {
             "title": "Push notifications are not arriving",
@@ -357,6 +391,14 @@
         "pin_code_update": {
             "title": "Angiv alarm-PIN'en igen",
             "description": "Alarm-PIN'en for denne konto er gemt i et ældre format. Åbn integrationens indstillinger og indtast PIN'en igen for at opdatere den. Den virker stadig i mellemtiden."
+        },
+        "service_target_required": {
+            "title": "Tilføj et mål til {service}",
+            "description": "{service} blev kaldt uden entity_id og kører stadig for alle konfigurerede områder. Version 2.0.0 vil kræve et eksplicit entity_id for alarmpanelet. Opdater alle automatiseringer eller scripts, der bruger denne tjeneste, og afvis derefter denne meddelelse."
+        },
+        "service_pin_required": {
+            "title": "Angiv den konfigurerede PIN-kode til {service}",
+            "description": "{service} blev kaldt uden en gyldig PIN-kode for kontoindgangen {entry_title}. Kaldet udføres stadig i overgangsperioden. Version 2.0.0 vil kræve PIN-koden, hvis den er aktiveret i Aegis-indstillingerne. Angiv den som en tekststreng i anførselstegn i code i alle berørte automatiseringer eller scripts, og afvis derefter denne meddelelse."
         }
     },
     "entity": {
@@ -382,6 +424,7 @@
                         "state": {
                             "alarm": "Alarm",
                             "arm": "Aktiveret",
+                            "arm_failed": "Aktivering mislykkedes",
                             "arm_night": "Aktiveret nat",
                             "battery_low": "Lavt batteriniveau",
                             "co_alarm": "CO-alarm",
@@ -396,7 +439,9 @@
                             "malfunction": "Fejl",
                             "motion": "Bevægelse",
                             "panic": "Panik",
-                            "tamper": "Sabotage"
+                            "tamper": "Sabotage",
+                            "tilt": "Vip",
+                            "vibration": "Vibration"
                         }
                     }
                 }
@@ -420,6 +465,16 @@
                         }
                     }
                 }
+            },
+            "keypad_access": {
+                "name": "Adgang",
+                "state_attributes": {
+                    "event_type": {
+                        "state": {
+                            "access": "Brik eller kode"
+                        }
+                    }
+                }
             }
         },
         "binary_sensor": {
@@ -430,10 +485,10 @@
                 "name": "Mobilforbindelse"
             },
             "lid": {
-                "name": "Låg åbnet"
+                "name": "Sabotage af låg"
             },
             "ext_contact": {
-                "name": "Ekstern kontakt brudt"
+                "name": "Fejl i ekstern kontakt"
             },
             "ext_alert": {
                 "name": "Ekstern kontaktalarm"
@@ -500,6 +555,9 @@
             },
             "siren_on_any_tamper": {
                 "name": "Sirene ved sabotage"
+            },
+            "restore_required": {
+                "name": "Gendannelse påkrævet"
             }
         },
         "sensor": {
@@ -580,8 +638,14 @@
             "night_mode_arm": {
                 "name": "Tilkobl i nattilstand"
             },
+            "always_active": {
+                "name": "Altid aktiv"
+            },
             "chime": {
                 "name": "Ringetone"
+            },
+            "light_switch_buttons_locked": {
+                "name": "Lås knapperne"
             }
         },
         "number": {
@@ -614,6 +678,19 @@
             }
         },
         "alarm_control_panel": {
+            "space": {
+                "state_attributes": {
+                    "hub_state": {
+                        "name": "Tilstand ifølge hubben"
+                    },
+                    "exit_delay_seconds": {
+                        "name": "Udgangsforsinkelse"
+                    },
+                    "delay_ends_at": {
+                        "name": "Igangværende forsinkelse slutter"
+                    }
+                }
+            },
             "group": {
                 "name": "Gruppe {group_id}"
             }
@@ -710,14 +787,21 @@
         "invalid_alarm_code": {
             "message": "Ugyldig alarmkode"
         },
+        "alarm_code_locked": {
+            "message": "For mange forkerte alarmkoder. Vent {minutes} min, og prøv igen."
+        },
         "not_loaded": {
             "message": "Ingen Aegis for Ajax-konto er indlæst. Tjek integrationen på siden Enheder og tjenester."
+        },
+        "deactivate_needs_bypass_switch": {
+            "message": "{entity_id} er ikke en kontakt Bypass. Vælg enhedens kontakt Bypass."
         }
     },
     "device_automation": {
         "trigger_type": {
             "alarm": "Alarm",
             "arm": "Aktiveret",
+            "arm_failed": "Aktivering mislykkedes",
             "arm_night": "Aktiveret nat",
             "battery_low": "Lavt batteriniveau",
             "co_alarm": "CO-alarm",
@@ -732,7 +816,9 @@
             "malfunction": "Fejl",
             "motion": "Bevægelse",
             "panic": "Panik",
-            "tamper": "Sabotage"
+            "tamper": "Sabotage",
+            "tilt": "Vip",
+            "vibration": "Vibration"
         }
     },
     "selector": {
@@ -747,6 +833,7 @@
             "options": {
                 "alarm": "Alarm",
                 "arm": "Aktiveret",
+                "arm_failed": "Aktivering mislykkedes",
                 "arm_night": "Natfunktion aktiveret",
                 "battery_low": "Lavt batteriniveau",
                 "co_alarm": "CO-alarm",
@@ -761,7 +848,15 @@
                 "malfunction": "Fejl",
                 "motion": "Bevægelse",
                 "panic": "Panik",
-                "tamper": "Sabotage"
+                "tamper": "Sabotage",
+                "tilt": "Vip",
+                "vibration": "Vibration"
+            }
+        },
+        "deactivate_mode": {
+            "options": {
+                "permanently": "Permanent",
+                "once": "Én gang, indtil næste frakobling"
             }
         }
     },
