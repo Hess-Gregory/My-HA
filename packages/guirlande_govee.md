@@ -14,3 +14,5 @@ La guirlande est sur le Wi-Fi IoT (VLAN 192.168.20.x, IP **192.168.20.20**, MAC 
 - Réserver l'IP 192.168.20.20 dans Omada (sinon tout casse si elle change).
 - Les scènes et effets de l'app Govee ne sont pas disponibles en local.
 - Ajout de `shell_command` : un redémarrage de HA est nécessaire une fois.
+
+- 12/12/2026 : `command_timeout` du capteur d'état passé de 10 à 20 s : quand la guirlande est débranchée, la lecture d'état dépassait 10 s et remplissait le journal (« Timeout for command », « Empty reply »).

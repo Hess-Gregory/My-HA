@@ -293,3 +293,7 @@ HACS a été retiré (remplacé par le Marketplace intégré à Home Assistant).
 - **Plan 3D** (`www/plan3d/maison-card.js`) : le mouvement « Chambre enfants » lit maintenant `binary_sensor.balcon_mouvement`, le capteur de la vraie caméra E1 Zoom (l'ancien pointait vers la Papillon).
 - **Dashboards Sécurité** (`1-securite`, `maison-securite`, vue Vidéo-surveillance) : badge « mode confidentialité » → `switch.salle_a_manger_balcon_mode_confidentialite` (E1 Zoom de la chambre).
 - À noter : les identifiants Reolink ne correspondent plus aux noms des caméras depuis des changements de voies sur le NVR (« Chambre enfants » → `balcon_…`, « Balcon » → `rlc_843a_…`, « Couloir » → `e1_outdoor_…`). Une harmonisation complète reste à faire.
+
+### 12/12/2026 — nettoyage du journal
+- **Guirlande Govee** : délai du capteur d'état porté à 20 s (`packages/guirlande_govee.yaml`), plus d'erreur « Timeout » quand elle est débranchée.
+- Journal vidé après corrections. Restent hors de portée d'une correction logicielle : clé Bluetooth USB instable (matériel), Todoist 403 (jeton à renouveler), avertissement de dépréciation de l'intégration tierce `sonoff` (corrigé par son auteur à une prochaine version), dépôts `hass-fontawesome` et `weather-chart-card` retirés du Marketplace (la carte météo est encore utilisée dans les dashboards Météo Belgique).

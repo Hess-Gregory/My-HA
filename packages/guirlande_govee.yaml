@@ -12,7 +12,7 @@ command_line:
       unique_id: guirlande_govee_etat
       command: "python3 /config/scripts/govee_lan.py 192.168.20.20 status"
       scan_interval: 30
-      command_timeout: 10
+      command_timeout: 20   # 12/12/2026 : 10 s trop court quand la guirlande est debranchee (erreur « Timeout » dans le journal)
       value_template: "{{ value_json.state }}"
       json_attributes: [brightness, r, g, b, kelvin]
       icon: mdi:string-lights
