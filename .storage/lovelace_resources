@@ -206,7 +206,7 @@
       },
       {
         "id": "d0f09a1642dd483d905fb918b6026903",
-        "url": "/local/plan3d/home-hub-card.js?v=2.2.0-mxlu8joz",
+        "url": "/local/plan3d/home-hub-card.js?v=2.2.1-mxlv4lj0",
         "type": "module"
       },
       {
@@ -272,6 +272,11 @@
       {
         "id": "4b0a1c07fdd74ff8b771b0d26a455b76",
         "url": "/local/plan3d/camionnette-card.js?v=2.0.4",
+        "type": "module"
+      },
+      {
+        "id": "9f03ef81e2d040349dfa453fa5789c4a",
+        "url": "/local/plan3d/noel-card-v3.js?v=3.0.1-mxlvveak",
         "type": "module"
       }
     ]

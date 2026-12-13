@@ -26044,6 +26044,19 @@
               }
             }
           ]
+        },
+        {
+          "title": "V3 · Noël",
+          "path": "v3-maison-noel",
+          "icon": "mdi:pine-tree",
+          "type": "panel",
+          "cards": [
+            {
+              "type": "custom:noel-card-v3",
+              "version": "3.0.0",
+              "date": "13/12/2026"
+            }
+          ]
         }
       ],
       "decluttering_templates": {
