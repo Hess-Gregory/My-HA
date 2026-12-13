@@ -37,43 +37,140 @@ timer:
     name: "Noël - minuterie d'extinction"
     icon: mdi:timer-outline
 
-automation:
-  - id: noel_guirlande_allumage
-    alias: "🎄 Noël - Allumage du sapin (programme)"
-    trigger:
-      - trigger: sun
-        event: sunset
-        offset: "-00:15:00"
-        id: soleil
-      - trigger: time
-        at: input_datetime.noel_allumage
-        id: heure
-    condition:
-      - condition: state
-        entity_id: input_boolean.noel_programme
-        state: "on"
-      - condition: template
-        value_template: >
-          {{ (trigger.id == 'soleil' and is_state('input_select.noel_allumage_mode', 'Coucher du soleil'))
-             or (trigger.id == 'heure' and is_state('input_select.noel_allumage_mode', 'Heure fixe')) }}
-      - condition: template
-        value_template: "{{ now().strftime('%H:%M') < states('input_datetime.noel_extinction')[:5] }}"
-    action:
-      - action: light.turn_on
-        target: { entity_id: light.guirlande_de_noel }
+template:
+  - binary_sensor:
+      # Vrai du 6 décembre au 15 janvier inclus (chaque année)
+      - name: "Noël - période du sapin"
+        unique_id: noel_periode_sapin
+        icon: mdi:pine-tree
+        state: >
+          {% set d = now() %}
+          {{ (d.month == 12 and d.day >= 6) or (d.month == 1 and d.day <= 15) }}
+      # Vrai quand le sapin doit être allumé selon le planning (voir noel.md)
+      #   semaine 16h30 -> 0h00 · week-end 8h00 -> 1h00
+      #   vacances 19/12 -> 03/01 : 8h00 -> 1h00 · réveillons 24/12 et 31/12 : 8h00 -> 4h00
+      - name: "Noël - sapin programmé allumé"
+        unique_id: noel_sapin_planning
+        icon: mdi:string-lights
+        state: >
+          {% set n = now() %}
+          {% set m0 = n.replace(hour=0, minute=0, second=0, microsecond=0) %}
+          {% set ns = namespace(on=false) %}
+          {% for i in [0, 1] %}
+            {% set d = m0 - timedelta(days=i) %}
+            {% if (d.month == 12 and d.day >= 6) or (d.month == 1 and d.day <= 15) %}
+              {% set rev = d.month == 12 and d.day in [24, 31] %}
+              {% set vac = (d.month == 12 and d.day >= 19) or (d.month == 1 and d.day <= 3) %}
+              {% set we = d.weekday() >= 5 %}
+              {% set debut = d + timedelta(hours=8) if (rev or vac or we) else d + timedelta(hours=16, minutes=30) %}
+              {% set fin = d + timedelta(hours=(28 if rev else (25 if (vac or we) else 24))) %}
+              {% if debut <= n < fin %}{% set ns.on = true %}{% endif %}
+            {% endif %}
+          {% endfor %}
+          {{ ns.on }}
 
-  - id: noel_guirlande_extinction
-    alias: "🎄 Noël - Extinction du sapin (programme)"
+automation:
+  # Planning saisonnier (remplace l'ancien allumage coucher du soleil / extinction à heure fixe)
+  - id: noel_sapin_planning
+    alias: "🎄 Noël - Planning du sapin (6/12 → 15/01)"
+    description: "Allume / éteint la guirlande selon binary_sensor.noel_sapin_programme_allume. Désactivable avec input_boolean.noel_programme. Voir packages/noel.md."
+    mode: queued
     trigger:
-      - trigger: time
-        at: input_datetime.noel_extinction
+      - trigger: state
+        entity_id: binary_sensor.noel_sapin_programme_allume
+        to: ["on", "off"]
+      - trigger: homeassistant
+        event: start
+      - trigger: state
+        entity_id: input_boolean.noel_programme
+        to: "on"
     condition:
       - condition: state
         entity_id: input_boolean.noel_programme
         state: "on"
     action:
-      - action: light.turn_off
-        target: { entity_id: light.guirlande_de_noel }
+      - if:
+          - condition: state
+            entity_id: binary_sensor.noel_sapin_programme_allume
+            state: "on"
+        then:
+          - action: light.turn_on
+            target: { entity_id: light.guirlande_de_noel }
+        else:
+          - action: light.turn_off
+            target: { entity_id: light.guirlande_de_noel }
+
+  # Vitrine, panneau mural et barres LED sono prennent les couleurs du sapin (scène choisie dans Govee)
+  - id: noel_hue_suivent_sapin
+    alias: "🎄 Noël - Vitrine, panneau mural et sono suivent le sapin"
+    description: "Pendant la période du sapin : s'allument / s'éteignent avec la guirlande et copient sa couleur et sa luminosité. Une lampe éteinte à la main (ou par Bonne nuit) n'est pas rallumée par un changement de couleur. Voir packages/noel.md."
+    mode: restart
+    trigger:
+      - trigger: state
+        entity_id: light.guirlande_de_noel
+        to: "on"
+        id: allume
+      - trigger: state
+        entity_id: light.guirlande_de_noel
+        to: "off"
+        id: eteint
+      - trigger: state
+        entity_id: light.guirlande_de_noel
+        attribute: rgb_color
+        id: couleur
+      - trigger: state
+        entity_id: light.guirlande_de_noel
+        attribute: brightness
+        id: couleur
+    condition:
+      - condition: state
+        entity_id: binary_sensor.noel_periode_du_sapin
+        state: "on"
+    action:
+      - delay: 2
+      - variables:
+          cibles: [light.vitrine, light.salon_panneau_mural, light.lumieres_sono]
+          allumees: "{{ cibles | select('is_state', 'on') | list }}"
+          rgb: "{{ state_attr('light.guirlande_de_noel', 'rgb_color') }}"
+          kelvin: "{{ state_attr('light.guirlande_de_noel', 'color_temp_kelvin') or 2700 }}"
+          lum: "{{ state_attr('light.guirlande_de_noel', 'brightness') | int(200) }}"
+          allumage: "{{ trigger.from_state is not none and trigger.from_state.state != 'on' }}"
+      - choose:
+          - conditions:
+              - condition: state
+                entity_id: light.guirlande_de_noel
+                state: "off"
+              - condition: template
+                value_template: "{{ trigger.from_state is not none and trigger.from_state.state == 'on' }}"
+            sequence:
+              - action: light.turn_off
+                target: { entity_id: "{{ cibles }}" }
+          - conditions:
+              - condition: state
+                entity_id: light.guirlande_de_noel
+                state: "on"
+              - condition: template
+                value_template: "{{ allumage or allumees | count > 0 }}"
+            sequence:
+              - variables:
+                  liste: "{{ cibles if allumage else allumees }}"
+              - if:
+                  - condition: template
+                    value_template: "{{ rgb is not none and rgb | length == 3 }}"
+                then:
+                  - action: light.turn_on
+                    target: { entity_id: "{{ liste }}" }
+                    data:
+                      rgb_color: "{{ rgb | list }}"
+                      brightness: "{{ lum }}"
+                      transition: 2
+                else:
+                  - action: light.turn_on
+                    target: { entity_id: "{{ liste }}" }
+                    data:
+                      color_temp_kelvin: "{{ kelvin }}"
+                      brightness: "{{ lum }}"
+                      transition: 2
 
   - id: noel_guirlande_minuterie
     alias: "🎄 Noël - Fin de la minuterie"

@@ -25,7 +25,25 @@ Shape Mapping (vidéo), création d'effets DIY, bot IA, DreamView, Matter/Alexa/
 ## Entités
 `light.guirlande_de_noel`, `sensor.guirlande_govee_etat`, `input_boolean.noel_programme`, `input_select.noel_allumage_mode`, `input_datetime.noel_allumage` / `noel_extinction`, `input_text.noel_ambiance`, `timer.noel_minuterie`.
 
+## Planning automatique (depuis le 13/12/2026)
+Remplace l'ancien programme « coucher du soleil / heure fixe » : les réglages Programme de la carte (mode, heures) ne pilotent plus rien ; seul l'interrupteur **Programme automatique** (`input_boolean.noel_programme`) sert à couper tout le planning. La minuterie reste active.
+
+Période : **du 6 décembre au 15 janvier inclus**, chaque année (`binary_sensor.noel_periode_du_sapin`).
+
+| Jours | Horaire |
+|---|---|
+| Semaine (lun → ven) | 16h30 → 0h00 |
+| Week-end (sam, dim) | 8h00 → 1h00 |
+| Vacances de Noël (19/12 → 03/01) | 8h00 → 1h00 |
+| Réveillons 24/12 et 31/12 | 8h00 → 4h00 |
+
+`binary_sensor.noel_sapin_programme_allume` calcule l'état voulu (fenêtre du jour + débordement de la veille après minuit) ; l'automatisation `noel_sapin_planning` suit ce capteur et se recale au démarrage de HA. Le planning allume la guirlande sans imposer de couleur : la scène reste celle choisie dans Govee.
+
+### Vitrine, panneau mural et barres LED sono
+Automatisation `noel_hue_suivent_sapin`, active seulement pendant la période : `light.vitrine`, `light.salon_panneau_mural` et `light.lumieres_sono` s'allument et s'éteignent avec la guirlande et copient sa couleur (`rgb_color`, ou blanc en kelvins) et sa luminosité, 2 s après chaque changement. Une lampe éteinte à la main ou par « Bonne nuit » n'est pas rallumée par un changement de couleur ; elle le sera au prochain allumage du sapin.
+
 ## Historique
+- 2.2.0 (13/12/2026) : planning saisonnier (semaine / week-end / vacances / réveillons) et synchronisation vitrine, panneau mural et sono sur les couleurs du sapin ; anciennes automatisations allumage / extinction supprimées.
 - 1.0.0 (06/12/2026) : première version.
 - 2.1.0 (06/12/2026) : cloud Govee — la carte détecte seule la clé ajoutée dans secrets.yaml, les erreurs du cloud (clé refusée, quota, réseau) s'affichent à l'écran ; le script vérifie le code de réponse Govee.
 - 2.0.0 (06/12/2026) : refonte complète (sapin dessiné, scènes, musique, zones, minuterie, infos).
