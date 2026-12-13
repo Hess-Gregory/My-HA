@@ -1,4 +1,4 @@
-# [AUTO-VERSION] v0.1.0 | 26/09/2026 23:02 | interrupteurs on/off visibles, sono DJ sans clacs, suppression du dashboard Transversal
+# [AUTO-VERSION] v0.2.0 | 13/12/2026 13:47 | veilleuse Hugo provisoire, lampe chevet rouge 40 % de 20h a 6h30 meme apres Bonne nuit, sauf alarme armee
 # =====================================================================
 # Chambre enfants — plafonnier du ventilateur (télécommande Broadlink, sans retour d'état)
 # Interrupteur optimiste : HA retient le dernier ordre envoyé (allumer / éteindre).

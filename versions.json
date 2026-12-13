@@ -185,9 +185,9 @@
     "version": "0.2.0"
   },
   "packages/chambre_enfants.yaml": {
-    "last_change": "interrupteurs on/off visibles, sono DJ sans clacs, suppression du dashboard Transversal",
-    "last_update": "2026-09-26T23:02:53.634231+02:00",
-    "version": "0.1.0"
+    "last_change": "veilleuse Hugo provisoire, lampe chevet rouge 40 % de 20h a 6h30 meme apres Bonne nuit, sauf alarme armee",
+    "last_update": "2026-12-13T13:47:04.168556+01:00",
+    "version": "0.2.0"
   },
   "packages/chaudiere.yaml": {
     "last_change": "four 2 etapes et reglages en cuisson, journal pollution, incendie cave, clim Eurom, telecommandes",
