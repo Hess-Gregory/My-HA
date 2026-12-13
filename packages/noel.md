@@ -42,7 +42,14 @@ Période : **du 6 décembre au 15 janvier inclus**, chaque année (`binary_senso
 ### Vitrine, panneau mural et barres LED sono
 Automatisation `noel_hue_suivent_sapin`, active seulement pendant la période : `light.vitrine`, `light.salon_panneau_mural` et `light.lumieres_sono` s'allument et s'éteignent avec la guirlande et copient sa couleur (`rgb_color`, ou blanc en kelvins) et sa luminosité, 2 s après chaque changement. Une lampe éteinte à la main ou par « Bonne nuit » n'est pas rallumée par un changement de couleur ; elle le sera au prochain allumage du sapin.
 
+## Lumières synchronisées et scènes (v3.0.0, 13/12/2026)
+- `input_boolean.noel_harmonie` : active / coupe la synchronisation de la vitrine, du panneau mural et des barres sono.
+- Une scène lancée depuis le dashboard écrit sa palette (2 à 4 couleurs, hex sans #, la **couleur dominante en premier**) dans `input_text.noel_palette` ; les 3 groupes de lampes prennent cette couleur dominante. Couleur unie : cette couleur ; blanc, musique : palette vide, couleur transmise par la guirlande.
+- Palettes et noms français des 163 scènes : `www/plan3d/govee_h70c5_fr.json` (palette extraite de l'icône de chaque scène, corrigée à la main pour les scènes de Noël). Icônes locales : `www/plan3d/govee_icons/<id>.png`.
+- Scène lancée depuis l'app Govee : Govee ne communique pas la scène (vérifié en local et dans le cloud, `lightScene` vide). L'automatisation `noel_palette_app_govee` efface alors la palette quand la couleur change (plus de 90 s après le dernier choix du dashboard) et les lampes reprennent la couleur unique transmise.
+
 ## Historique
+- 3.0.0 (13/12/2026) : refonte complète du dashboard (design aligné sur Accueil, scènes en français avec palettes, lumières synchronisées sur la couleur dominante de la scène, planning affiché).
 - 2.2.0 (13/12/2026) : planning saisonnier (semaine / week-end / vacances / réveillons) et synchronisation vitrine, panneau mural et sono sur les couleurs du sapin ; anciennes automatisations allumage / extinction supprimées.
 - 1.0.0 (06/12/2026) : première version.
 - 2.1.0 (06/12/2026) : cloud Govee — la carte détecte seule la clé ajoutée dans secrets.yaml, les erreurs du cloud (clé refusée, quota, réseau) s'affichent à l'écran ; le script vérifie le code de réponse Govee.

@@ -7,6 +7,9 @@ input_boolean:
   noel_programme:
     name: "Noël - programme automatique"
     icon: mdi:string-lights
+  noel_harmonie:
+    name: "Noël - lumières synchronisées (vitrine, panneau, sono)"
+    icon: mdi:lightbulb-group
 
 input_select:
   noel_allumage_mode:
@@ -31,6 +34,11 @@ input_text:
     name: "Noël - ambiance en cours"
     max: 100
     icon: mdi:palette
+  # Palette de la scène lancée depuis le dashboard (hex séparés par des virgules, sans #)
+  noel_palette:
+    name: "Noël - palette de la scène"
+    max: 100
+    icon: mdi:palette-swatch
 
 timer:
   noel_minuterie:
@@ -100,31 +108,34 @@ automation:
           - action: light.turn_off
             target: { entity_id: light.guirlande_de_noel }
 
-  # Vitrine, panneau mural et barres LED sono prennent les couleurs du sapin (scène choisie dans Govee)
+  # Vitrine, panneau mural et barres LED sono suivent le sapin. Scène lancée depuis le dashboard :
+  # couleur dominante de la scène (1re couleur de input_text.noel_palette).
+  # Sinon : couleur unique transmise par la guirlande.
   - id: noel_hue_suivent_sapin
     alias: "🎄 Noël - Vitrine, panneau mural et sono suivent le sapin"
-    description: "Pendant la période du sapin : s'allument / s'éteignent avec la guirlande et copient sa couleur et sa luminosité. Une lampe éteinte à la main (ou par Bonne nuit) n'est pas rallumée par un changement de couleur. Voir packages/noel.md."
+    description: "Pendant la période du sapin et si input_boolean.noel_harmonie est actif : allumage / extinction avec la guirlande, couleur dominante de la scène (input_text.noel_palette) ou couleur unique de la guirlande. Une lampe éteinte à la main (ou par Bonne nuit) n'est pas rallumée avant le prochain allumage du sapin. Voir packages/noel.md."
     mode: restart
     trigger:
       - trigger: state
         entity_id: light.guirlande_de_noel
-        to: "on"
-        id: allume
-      - trigger: state
-        entity_id: light.guirlande_de_noel
-        to: "off"
-        id: eteint
+        to: ["on", "off"]
       - trigger: state
         entity_id: light.guirlande_de_noel
         attribute: rgb_color
-        id: couleur
       - trigger: state
         entity_id: light.guirlande_de_noel
         attribute: brightness
-        id: couleur
+      - trigger: state
+        entity_id: input_text.noel_palette
+      - trigger: state
+        entity_id: input_boolean.noel_harmonie
+        to: "on"
     condition:
       - condition: state
         entity_id: binary_sensor.noel_periode_du_sapin
+        state: "on"
+      - condition: state
+        entity_id: input_boolean.noel_harmonie
         state: "on"
     action:
       - delay: 2
@@ -134,17 +145,20 @@ automation:
           rgb: "{{ state_attr('light.guirlande_de_noel', 'rgb_color') }}"
           kelvin: "{{ state_attr('light.guirlande_de_noel', 'color_temp_kelvin') or 2700 }}"
           lum: "{{ state_attr('light.guirlande_de_noel', 'brightness') | int(200) }}"
-          allumage: "{{ trigger.from_state is not none and trigger.from_state.state != 'on' }}"
+          dom: "{{ states('input_text.noel_palette').split(',')[0] if states('input_text.noel_palette') is match('^[0-9a-fA-F]{6}') else '' }}"
+          allumage: "{{ trigger.entity_id == 'input_boolean.noel_harmonie' or (trigger.entity_id == 'light.guirlande_de_noel' and trigger.from_state is not none and trigger.from_state.state != 'on') }}"
       - choose:
           - conditions:
               - condition: state
                 entity_id: light.guirlande_de_noel
                 state: "off"
-              - condition: template
-                value_template: "{{ trigger.from_state is not none and trigger.from_state.state == 'on' }}"
             sequence:
-              - action: light.turn_off
-                target: { entity_id: "{{ cibles }}" }
+              - if:
+                  - condition: template
+                    value_template: "{{ trigger.entity_id == 'light.guirlande_de_noel' and trigger.from_state is not none and trigger.from_state.state == 'on' }}"
+                then:
+                  - action: light.turn_off
+                    target: { entity_id: "{{ cibles }}" }
           - conditions:
               - condition: state
                 entity_id: light.guirlande_de_noel
@@ -156,21 +170,55 @@ automation:
                   liste: "{{ cibles if allumage else allumees }}"
               - if:
                   - condition: template
-                    value_template: "{{ rgb is not none and rgb | length == 3 }}"
+                    value_template: "{{ dom | length == 6 }}"
                 then:
                   - action: light.turn_on
                     target: { entity_id: "{{ liste }}" }
                     data:
-                      rgb_color: "{{ rgb | list }}"
+                      rgb_color: "{{ [dom[0:2] | int(0, 16), dom[2:4] | int(0, 16), dom[4:6] | int(0, 16)] }}"
                       brightness: "{{ lum }}"
                       transition: 2
                 else:
-                  - action: light.turn_on
-                    target: { entity_id: "{{ liste }}" }
-                    data:
-                      color_temp_kelvin: "{{ kelvin }}"
-                      brightness: "{{ lum }}"
-                      transition: 2
+                  - if:
+                      - condition: template
+                        value_template: "{{ rgb is not none and rgb | length == 3 }}"
+                    then:
+                      - action: light.turn_on
+                        target: { entity_id: "{{ liste }}" }
+                        data:
+                          rgb_color: "{{ rgb | list }}"
+                          brightness: "{{ lum }}"
+                          transition: 2
+                    else:
+                      - action: light.turn_on
+                        target: { entity_id: "{{ liste }}" }
+                        data:
+                          color_temp_kelvin: "{{ kelvin }}"
+                          brightness: "{{ lum }}"
+                          transition: 2
+
+  # Scène changée depuis l'app Govee : Home Assistant ne connaît pas la scène, on efface la palette
+  # (plus de 90 s après le dernier choix fait dans le dashboard) -> retour à la couleur unique.
+  - id: noel_palette_app_govee
+    alias: "🎄 Noël - Réglage depuis l'app Govee (palette effacée)"
+    mode: single
+    trigger:
+      - trigger: state
+        entity_id: light.guirlande_de_noel
+        attribute: rgb_color
+      - trigger: state
+        entity_id: light.guirlande_de_noel
+        attribute: color_temp_kelvin
+    condition:
+      - condition: template
+        value_template: "{{ states('input_text.noel_palette') not in ['', 'unknown', 'unavailable'] and (now() - states.input_text.noel_palette.last_changed).total_seconds() > 90 }}"
+    action:
+      - action: input_text.set_value
+        target: { entity_id: input_text.noel_palette }
+        data: { value: "" }
+      - action: input_text.set_value
+        target: { entity_id: input_text.noel_ambiance }
+        data: { value: "Réglage depuis l'app Govee" }
 
   - id: noel_guirlande_minuterie
     alias: "🎄 Noël - Fin de la minuterie"
