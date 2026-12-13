@@ -81,4 +81,8 @@ command_line:
         - "themes/large-sections.yaml"
         - "themes/amethyst-glow.yaml"
         - "themes/maison.yaml"
+        - ".storage/lovelace.maison_noel"
+        - "packages/noel.yaml"
+        - "packages/guirlande_govee.yaml"
+        - "www/plan3d/noel-card.js"
       scan_interval: 30

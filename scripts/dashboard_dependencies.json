@@ -23,5 +23,10 @@
   ],
   "dashboard_calendrier/horaires-pro-stats": [
     "packages/horaires_pro.yaml"
+  ],
+  "maison_noel": [
+    "packages/noel.yaml",
+    "packages/guirlande_govee.yaml",
+    "www/plan3d/noel-card.js"
   ]
 }
