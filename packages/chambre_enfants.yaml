@@ -18,3 +18,62 @@ template:
           - action: remote.send_command
             target: { entity_id: remote.cellule_remonte_salon }
             data: { device: ventillateur_plafond_chambre, command: "False" }
+
+# ---------------------------------------------------------------------
+# Veilleuse d'Hugo (PROVISOIRE) — la lampe « Chevet » (Hue, light.salle_a_manger_chevet)
+# est installée dans la chambre enfants. Rouge 40 % de 20h00 à 6h30, tous les jours,
+# même après « Bonne nuit ». Éteinte si l'alarme Maison est armée en total (personne là).
+# Pour arrêter : couper input_boolean.veilleuse_hugo (ou supprimer ce bloc).
+# ---------------------------------------------------------------------
+input_boolean:
+  veilleuse_hugo:
+    name: "Veilleuse Hugo (lampe chevet)"
+    icon: mdi:weather-night
+
+automation:
+  - id: veilleuse_hugo
+    alias: "🌙 Veilleuse Hugo - lampe chevet rouge 40 % (20h → 6h30)"
+    description: "Provisoire. Allume la lampe chevet en rouge 40 % de 20h00 à 6h30 (la rallume si Bonne nuit ou quelqu'un l'éteint), sauf alarme Maison armée en total. Éteinte à 6h30. Voir packages/chambre_enfants.md."
+    mode: restart
+    trigger:
+      - trigger: time
+        at: "20:00:00"
+        id: debut
+      - trigger: time
+        at: "06:30:00"
+        id: fin
+      - trigger: homeassistant
+        event: start
+        id: demarrage
+      - trigger: state
+        entity_id: light.salle_a_manger_chevet
+        to: "off"
+        for: "00:00:05"
+        id: eteinte
+      - trigger: state
+        entity_id: alarm_control_panel.buanderie_local_tech_centrale_alarme_ajax_maison
+        id: alarme
+      - trigger: state
+        entity_id: input_boolean.veilleuse_hugo
+        to: "on"
+        id: activee
+    condition:
+      - condition: state
+        entity_id: input_boolean.veilleuse_hugo
+        state: "on"
+    action:
+      - variables:
+          nuit: "{{ now().strftime('%H:%M') >= '20:00' or now().strftime('%H:%M') < '06:30' }}"
+          absents: "{{ is_state('alarm_control_panel.buanderie_local_tech_centrale_alarme_ajax_maison', 'armed_away') }}"
+      - choose:
+          - conditions: "{{ nuit and not absents }}"
+            sequence:
+              - action: light.turn_on
+                target: { entity_id: light.salle_a_manger_chevet }
+                data:
+                  rgb_color: [255, 0, 0]
+                  brightness_pct: 40
+          - conditions: "{{ (nuit and absents and trigger.id != 'eteinte') or trigger.id == 'fin' }}"
+            sequence:
+              - action: light.turn_off
+                target: { entity_id: light.salle_a_manger_chevet }
