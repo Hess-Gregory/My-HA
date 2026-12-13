@@ -283,7 +283,7 @@ template:
             {{ c if c is not none else 'off' }}
           {% endif %}
 
-      # --- Chambre enfants : consigne "Nuit" volontairement proche de
+      # --- Chambre enfants : consigne "Nuit" à 23 °C (13/12/2026), au-dessus du
       #     "Confort" car le petit ne dort jamais avec une couverture/un
       #     drap sur lui - la pièce doit rester chaude toute la nuit.
       - name: "Consigne chambre enfants"
@@ -296,7 +296,7 @@ template:
           {% elif states('input_select.mode_chambre_enfants') == 'Boost' %}
             {{ states('input_number.temp_boost_cible') }}
           {% else %}
-            {% set consignes = {'Confort': 20, 'Éco': 17, 'Nuit': 20, 'Hors-gel': 12, 'Été': none} %}
+            {% set consignes = {'Confort': 20, 'Éco': 17, 'Nuit': 23, 'Hors-gel': 12, 'Été': none} %}
             {% set c = consignes.get(states('input_select.mode_chambre_enfants')) %}
             {{ c if c is not none else 'off' }}
           {% endif %}
@@ -1466,6 +1466,29 @@ script:
       - service: input_select.select_option
         target: { entity_id: input_select.mode_salle_de_bain }
         data: { option: "Éco" }
+
+  # --- Salle de bain : boutons Douche / Fin douche du dashboard Accueil (13/12/2026) ---
+  # Douche : SdB en Manuel à 23,5 °C. Fin douche : retour au mode que la SdB doit
+  # avoir à cet instant selon son horaire (sensor.mode_horaire_salle_de_bain).
+  chauffage_sdb_douche_boost:
+    alias: "SdB - Douche (23,5 °C)"
+    icon: mdi:shower
+    sequence:
+      - action: input_number.set_value
+        target: { entity_id: input_number.temp_manuel_salle_de_bain }
+        data: { value: 23.5 }
+      - action: input_select.select_option
+        target: { entity_id: input_select.mode_salle_de_bain }
+        data: { option: "Manuel" }
+
+  chauffage_sdb_retour_planning:
+    alias: "SdB - Fin douche (retour au mode normal)"
+    icon: mdi:shower-head
+    sequence:
+      - action: input_select.select_option
+        target: { entity_id: input_select.mode_salle_de_bain }
+        data:
+          option: "{{ states('sensor.mode_horaire_salle_de_bain') if states('sensor.mode_horaire_salle_de_bain') in state_attr('input_select.mode_salle_de_bain', 'options') else 'Éco' }}"
 
   # --- Sieste enfant : chambre enfants pas chauffée en journée sauf sieste ---
   chauffage_sieste_enfant_debut:

@@ -43,7 +43,7 @@ Valeurs actuelles par pièce (Confort / Éco / Nuit / Hors-gel) :
 | Pièce | Confort | Éco | Nuit | Hors-gel |
 |---|---|---|---|---|
 | Chambre adulte | 19 | 17 | 17 | 10 |
-| Chambre enfants | 20 | 17 | 20 (proche de Confort, pas de couverture la nuit) | 12 |
+| Chambre enfants | 20 | 17 | 23 (au-dessus du Confort, pas de couverture la nuit) | 12 |
 | Couloir | 18 | 17 | 16 | 10 |
 | Pièce de vie | 22 | 18 | 17 | 10 |
 | Salle de bain | 22 | 19 | 18 | 12 |
@@ -184,3 +184,5 @@ Correction : intégration Workday ajoutée (Belgique, lundi→vendredi, exclusio
 - 29/10/2026 : nouvelles consignes de la pièce de vie : Boost 22,5 · Confort 21 · Éco 19,5 · Nuit 17 (Hors-gel 10 inchangé). Le Boost de la pièce de vie est fixe et ne suit plus `temp_boost_cible`.
 - 29/10/2026 : préchauffage intelligent (voir `chauffage_prechauffage.md`). Les heures du planning deviennent des heures où la pièce doit être prête : chambre adulte et pièce de vie 06:00 → 06:15, chambre adulte le soir 22:30 → 23:00.
 - 29/10/2026 : la courbe météo est activée, avec une relance selon la demande : si une pièce est sous sa consigne, l'eau de la chaudière monte de 12 °C par °C manquant (au-delà de 0,3 °C), +25 °C au maximum, plafond 70 °C. Exemple : 9 °C dehors → 37 °C ; une pièce à 18 °C pour une consigne de 22 → 62 °C jusqu'à ce qu'elle rattrape.
+- 13/12/2026 : chambre enfants, consigne **Nuit 23 °C** (au lieu de 20) car le petit dort sans couverture. Attention : la chambre reste aussi en Nuit une partie de la journée, elle est donc à 23 °C pendant ces périodes.
+- 13/12/2026 : boutons **Douche** / **Fin douche** sur le dashboard Accueil (`script.chauffage_sdb_douche_boost` : SdB en Manuel à 23,5 °C ; `script.chauffage_sdb_retour_planning` : retour au mode horaire `sensor.mode_horaire_salle_de_bain`). Pas d'arrêt automatique : penser à « Fin douche ».
