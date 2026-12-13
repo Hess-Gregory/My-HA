@@ -1,327 +1,424 @@
-/* noel-card.js — maison_noel v2.1.0 · 06/12/2026
-   Sapin de la salle à manger — guirlande Govee H70C5 (30 m, RGBWIC)
-   Local (LAN) : marche/arrêt, luminosité, couleurs, blancs, 130+ scènes Govee.
-   Cloud (clé API dans secrets.yaml) : modes musique, couleur par zones, DIY. */
+/* noel-card.js — maison_noel v3.0.0 · 13/12/2026
+   Sapin de la salle à manger — guirlande Govee H70C5 (30 m, RGBWIC).
+   Refonte complète : interface sobre alignée sur le dashboard Accueil (verre violet / or),
+   scènes Govee en français avec palette de couleurs, lumières synchronisées
+   (vitrine, panneau mural, barres sono) via input_text.noel_palette.
+   Le même fichier sert à la version de test (noel-card-v3.js -> <noel-card-v3>). */
+const TAG = /noel-card-v3\.js/.test(import.meta.url) ? 'noel-card-v3' : 'noel-card';
 (() => {
-  const L = 'light.guirlande_de_noel', S = 'sensor.guirlande_govee_etat', AMB = 'input_text.noel_ambiance', TMR = 'timer.noel_minuterie';
+  const L = 'light.guirlande_de_noel', S = 'sensor.guirlande_govee_etat', AMB = 'input_text.noel_ambiance';
+  const PALE = 'input_text.noel_palette', HARM = 'input_boolean.noel_harmonie', TMR = 'timer.noel_minuterie';
+  const PROG = 'input_boolean.noel_programme', PLAN = 'binary_sensor.noel_sapin_programme_allume', SAISON = 'binary_sensor.noel_periode_du_sapin';
+  const SYNC = [['light.vitrine', 'Vitrine', 'mdi:cabinet'], ['light.salon_panneau_mural', 'Panneau mural', 'mdi:led-strip-variant'], ['light.lumieres_sono', 'Barres sono', 'mdi:speaker']];
   const SH = (cmd, val) => ['shell_command', 'govee_guirlande', { cmd, val: val == null ? '' : String(val) }];
-  const COLORS = [['Rouge Noël', [255, 0, 0]], ['Vert sapin', [0, 200, 40]], ['Or', [255, 150, 0]], ['Bleu glacier', [40, 140, 255]], ['Violet', [150, 40, 255]], ['Rose', [255, 60, 150]], ['Cyan', [0, 220, 220]], ['Orange', [255, 80, 0]]];
-  const WHITES = [['Bougie', 2000], ['Blanc chaud', 2700], ['Blanc doux', 3500], ['Blanc neutre', 4500], ['Blanc neige', 6500], ['Blanc glacé', 9000]];
-  const N = 64; // ampoules dessinées sur le sapin
+  const COLORS = [['Rouge', [255, 20, 20]], ['Vert sapin', [20, 200, 60]], ['Or', [255, 170, 30]], ['Bleu glacier', [40, 140, 255]], ['Violet', [150, 40, 255]], ['Rose', [255, 60, 150]], ['Cyan', [0, 220, 220]], ['Orange', [255, 90, 0]]];
+  const WHITES = [['Bougie', 2000], ['Blanc chaud', 2700], ['Blanc doux', 3500], ['Neutre', 4500], ['Neige', 6500], ['Glacé', 9000]];
+  const TABS = [['scenes', 'Scènes', 'mdi:creation'], ['couleurs', 'Couleurs', 'mdi:palette'], ['blancs', 'Blancs', 'mdi:white-balance-sunny'], ['musique', 'Musique', 'mdi:music-note'], ['zones', 'Zones', 'mdi:vector-polyline'], ['programme', 'Programme', 'mdi:calendar-clock'], ['appareil', 'Appareil', 'mdi:information-outline']];
+  const N = 64;
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const k2rgb = (k) => { const t = k / 100; let r, g, b; if (t <= 66) { r = 255; g = 99.47 * Math.log(t) - 161.1; b = t <= 19 ? 0 : 138.5 * Math.log(t - 10) - 305; } else { r = 329.7 * Math.pow(t - 60, -0.1332); g = 288.1 * Math.pow(t - 60, -0.0755); b = 255; } const c = (v) => Math.max(0, Math.min(255, Math.round(v))); return [c(r), c(g), c(b)]; };
   const hex = (a) => '#' + a.map((v) => v.toString(16).padStart(2, '0')).join('');
-  const PAL = { noel: ['#ff2a2a', '#16c83a', '#ffd27a', '#ffffff'], neige: ['#ffffff', '#bfe3ff', '#7fc4ff'], feu: ['#ff4500', '#ff9a00', '#ffd27a'], ocean: ['#00b4ff', '#0066ff', '#00e0c0'], fete: ['#ff2a2a', '#ffd000', '#16c83a', '#3d7bff', '#b63dff', '#ff4fa0'] };
-  const palFor = (n) => { n = (n || '').toLowerCase(); if (/no[eë]l|christ|xmas|santa|sapin|tree|gift|cadeau/.test(n)) return PAL.noel; if (/neige|snow|ice|glace|winter|hiver|frost/.test(n)) return PAL.neige; if (/feu|fire|candle|bougie|sunset|sunrise|aurore/.test(n)) return PAL.feu; if (/ocean|mer|sea|aurora|boréale|wave/.test(n)) return PAL.ocean; return PAL.fete; };
+  const toRgb = (h) => [1, 3, 5].map((i) => parseInt(h.substr(i, 2), 16));
+  const hm = (d) => d.toLocaleTimeString('fr-BE', { hour: '2-digit', minute: '2-digit' });
+  const BLANK = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+  const NEONC = {}, NEONP = {};
+  // Icônes Govee (fond clair) converties en néon sur fond sombre, comme dans l'app Govee
+  const neon = (id) => NEONP[id] || (NEONP[id] = new Promise((res) => {
+    const im = new Image();
+    im.onload = () => { try {
+      const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight;
+      const x = c.getContext('2d'); x.drawImage(im, 0, 0); const g = x.getImageData(0, 0, c.width, c.height), d = g.data;
+      for (let i = 0; i < d.length; i += 4) {
+        if (d[i + 3] < 30) continue;
+        const r = d[i] / 255, gg = d[i + 1] / 255, b = d[i + 2] / 255, mx = Math.max(r, gg, b), mn = Math.min(r, gg, b), dd = mx - mn, s = mx ? dd / mx : 0;
+        if (s < 0.16) { if (mx > 0.86) d[i + 3] = 0; continue; }
+        let h = mx === r ? ((gg - b) / dd) % 6 : mx === gg ? (b - r) / dd + 2 : (r - gg) / dd + 4; h *= 60; if (h < 0) h += 360;
+        const S = Math.min(1, s * 1.6 + 0.2), f = (k0) => { const k = (k0 + h / 60) % 6; return 255 * (1 - S * Math.max(Math.min(k, 4 - k, 1), 0)); };
+        d[i] = f(5); d[i + 1] = f(3); d[i + 2] = f(1);
+      }
+      x.putImageData(g, 0, 0); res((NEONC[id] = c.toDataURL()));
+    } catch (e) { res(''); } };
+    im.onerror = () => res(''); im.src = '/local/plan3d/govee_icons/' + id + '.png';
+  }));
+
+  // Planning saisonnier (même règle que binary_sensor.noel_sapin_programme_allume, pour l'affichage)
+  const windowFor = (d) => {
+    const m = d.getMonth() + 1, j = d.getDate();
+    if (!((m === 12 && j >= 6) || (m === 1 && j <= 15))) return null;
+    const rev = m === 12 && (j === 24 || j === 31), vac = (m === 12 && j >= 19) || (m === 1 && j <= 3), we = [0, 6].includes(d.getDay());
+    const s = new Date(d); s.setHours(rev || vac || we ? 8 : 16, rev || vac || we ? 0 : 30, 0, 0);
+    const e = new Date(d); e.setHours(0, 0, 0, 0); e.setHours(rev ? 28 : vac || we ? 25 : 24);
+    return { s, e, kind: rev ? 'Réveillon' : vac ? 'Vacances de Noël' : we ? 'Week-end' : 'Semaine' };
+  };
 
   class NoelCard extends HTMLElement {
-    setConfig(c) { this.cfg = c || {}; this.tab = 'couleurs'; this.cat = 0; this.q = ''; this.sel = new Set(); }
+    setConfig(c) { this.cfg = c || {}; this.tab = 'scenes'; this.cat = 1; this.q = ''; this.sel = new Set(); }
     getCardSize() { return 12; }
-    set hass(h) { this._h = h; if (!this._b) this._build(); this._upd(); }
+    set hass(h) { this._h = h; if (!this._b) this._build(); this._upd(); if (this._foot) this._foot.hass = h; }
     _call(d, s, data, ent) { return this._h.callService(d, s, data || {}, ent ? { entity_id: ent } : undefined).catch((e) => this._toast('Erreur : ' + (e.message || e))); }
     _sh(cmd, val) { return this._call(...SH(cmd, val)).then(() => setTimeout(() => this._call('homeassistant', 'update_entity', {}, S), 1200)); }
-    // commandes cloud : on lit la réponse du script pour afficher l'erreur éventuelle
     async _cl(cmd, val, ok) {
       try {
         const r = await this._h.callWS({ type: 'call_service', domain: 'shell_command', service: 'govee_guirlande', service_data: { cmd, val: val == null ? '' : String(val) }, return_response: true });
         const o = (r && r.response) || {};
-        if (o.returncode) { this._toast('☁️ ' + String(o.stderr || o.stdout || 'erreur cloud').trim().split('\n').pop().slice(0, 90)); return false; }
+        if (o.returncode) { this._toast('Cloud Govee : ' + String(o.stderr || o.stdout || 'erreur').trim().split('\n').pop().slice(0, 90)); return false; }
         if (ok) this._toast(ok);
         setTimeout(() => this._call('homeassistant', 'update_entity', {}, S), 1200);
         return true;
       } catch (e) { this._toast('Erreur : ' + (e.message || e)); return false; }
     }
-    _amb(t) { return this._call('input_text', 'set_value', { value: String(t).slice(0, 100) }, AMB); }
+    _amb(t, pal) {
+      this._call('input_text', 'set_value', { value: String(t).slice(0, 100) }, AMB);
+      if (this._h.states[PALE]) this._call('input_text', 'set_value', { value: (pal || []).join(',').slice(0, 100) }, PALE);
+    }
     _toast(t) { const e = this.shadowRoot.querySelector('.toast'); e.textContent = t; e.classList.add('on'); clearTimeout(this._tt); this._tt = setTimeout(() => e.classList.remove('on'), 2600); }
     async _load() {
       const get = (f) => fetch('/local/plan3d/' + f + '?t=' + Date.now()).then((r) => (r.ok ? r.json() : null)).catch(() => null);
-      [this.catalog, this.caps] = await Promise.all([get('govee_h70c5_scenes.json'), get('govee_h70c5_caps.json')]);
+      [this.catalog, this.caps, this.fr] = await Promise.all([get('govee_h70c5_scenes.json'), get('govee_h70c5_caps.json'), get('govee_h70c5_fr.json')]);
       this._fav = (() => { try { return JSON.parse(localStorage.getItem('noel_fav') || '[]'); } catch (e) { return []; } })();
       this._renderTab();
-      // clé ajoutée après coup : on revérifie le cloud tout seul (max 1 fois / 2 min)
-      if (!this._cloudOk() && Date.now() - (window.__noelCapsTry || 0) > 120000) {
-        window.__noelCapsTry = Date.now();
-        await this._cl('caps');
-        const c = await get('govee_h70c5_caps.json'); if (c) { this.caps = c; this._renderTab(); }
-      }
     }
+    _meta(s) { const m = this.fr && this.fr.scenes[String(s.id)]; return { name: (m && m.fr) || s.name, pal: (m && m.pal) || [] }; }
+    _catName(c) { const m = this.fr && this.fr.categories.find((x) => x.en === c.name); return m ? m.fr : c.name; }
     _tree() {
-      // sapin : 4 étages, guirlande en spirale (4,5 tours) devant/derrière
-      let pts = '', bulbs = '';
-      const P = [];
-      for (let i = 0; i < N; i++) {
-        const t = (i + 0.5) / N, y = 92 + t * 352, hw = 14 + t * 150, a = t * Math.PI * 2 * 4.5;
-        const x = 200 + hw * Math.sin(a), z = Math.cos(a);
-        P.push({ x, y, z, seg: 0 });
+      // Sapin réaliste : ~1400 touffes d'aiguilles (dégradé de verts selon profondeur), guirlande en festons
+      let seed = 11; const rnd = () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+      const TOP = 58, BOT = 452, CX = 200, HW = 160, half = (y) => 4 + ((y - TOP) / (BOT - TOP)) * HW;
+      const G = [[10, 38, 24], [14, 50, 31], [19, 64, 39], [26, 80, 48], [36, 98, 58], [52, 118, 70]];
+      const tufts = [];
+      for (let i = 0; i < 1400; i++) {
+        const v = Math.pow(rnd(), 0.8), y = TOP + 10 + v * (BOT - TOP - 16), hw = half(y);
+        const tier = ((y - TOP) / (BOT - TOP)) * 7 % 1; // couches : bord inférieur de chaque étage plus large
+        const reach = hw * (0.82 + 0.22 * tier);
+        const u = (rnd() * 2 - 1), x = CX + u * reach * Math.sqrt(rnd() * 0.5 + 0.5);
+        const e = Math.min(1, Math.abs(x - CX) / Math.max(reach, 1)), s = x < CX ? -1 : 1;
+        const len = 8 + rnd() * 12 + e * 10, a = (18 + rnd() * 34) * Math.PI / 180;
+        const side = x < CX ? 0.35 : 0, lum = Math.min(5, Math.max(0, Math.round(e * 3.0 + (1 - v) * 1.3 + rnd() * 1.8 - 0.7 - side * 2)));
+        tufts.push({ x, y, s, len, a, lum, w: 2.2 + rnd() * 2.6 });
       }
-      for (let i = 0; i <= 160; i++) { const t = i / 160, y = 92 + t * 352, hw = 14 + t * 150, a = t * Math.PI * 2 * 4.5; pts += `${(200 + hw * Math.sin(a)).toFixed(1)},${y.toFixed(1)} `; }
-      this._P = P;
-      P.forEach((p, i) => { bulbs += `<circle class="bl ${p.z < 0 ? 'back' : ''}" data-i="${i}" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${p.z < 0 ? 4.2 : 6}" style="animation-delay:-${((i * 0.37) % 2.4).toFixed(2)}s"/>`; });
-      return `<svg viewBox="0 0 400 540" class="tree" role="img" aria-label="Sapin de Noël">
-  <defs>
-    <linearGradient id="g1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2f8a4a"/><stop offset="1" stop-color="#0f4a26"/></linearGradient>
-    <linearGradient id="g2" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#0c3b1f"/><stop offset=".55" stop-color="#1f6b3a"/><stop offset="1" stop-color="#0a2f19"/></linearGradient>
-    <radialGradient id="st"><stop offset="0" stop-color="#fff6c8"/><stop offset=".5" stop-color="#ffd24a"/><stop offset="1" stop-color="#ffb300" stop-opacity="0"/></radialGradient>
-    <filter id="glow" x="-200%" y="-200%" width="500%" height="500%"><feGaussianBlur stdDeviation="3.2" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
-  </defs>
-  <ellipse cx="200" cy="505" rx="150" ry="16" fill="rgba(0,0,0,.35)"/>
-  <rect x="182" y="448" width="36" height="52" rx="4" fill="#5a3418"/><rect x="150" y="488" width="100" height="22" rx="6" fill="#8b1e2b"/><rect x="150" y="488" width="100" height="6" rx="3" fill="#b8323f"/>
-  <path d="M200 70 L92 210 L135 210 L60 320 L112 320 L36 452 L364 452 L288 320 L340 320 L265 210 L308 210 Z" fill="url(#g2)"/>
-  <path d="M200 70 L92 210 L135 210 L60 320 L112 320 L36 452 L200 452 Z" fill="url(#g1)" opacity=".55"/>
-  <g class="snowcap" fill="rgba(255,255,255,.75)"><path d="M92 210 q20 8 43 0 q-12 -6 -43 0z"/><path d="M265 210 q22 8 43 0 q-20 -6 -43 0z"/><path d="M60 320 q26 10 52 0 q-26 -7 -52 0z"/><path d="M288 320 q26 10 52 0 q-26 -7 -52 0z"/></g>
-  <polyline points="${pts}" fill="none" stroke="rgba(30,40,30,.9)" stroke-width="1.4" class="wire"/>
-  <g class="bulbs" filter="url(#glow)">${bulbs}</g>
-  <g class="star"><circle cx="200" cy="66" r="34" fill="url(#st)" class="halo"/><path d="M200 40 l7.6 15.4 17 2.5 -12.3 12 2.9 17 -15.2 -8 -15.2 8 2.9 -17 -12.3 -12 17 -2.5z" fill="#ffd24a" stroke="#fff3b0" stroke-width="1.2"/></g>
-</svg>`;
+      tufts.sort((p, q) => p.lum - q.lum);
+      const needles = tufts.map((t) => { const c = G[t.lum]; const x2 = t.x + t.s * t.len * Math.cos(t.a), y2 = t.y + t.len * Math.sin(t.a);
+        return `<path d="M${t.x.toFixed(1)} ${t.y.toFixed(1)}Q${((t.x + x2) / 2 + t.s * 2).toFixed(1)} ${((t.y + y2) / 2 - 2).toFixed(1)} ${x2.toFixed(1)} ${y2.toFixed(1)}" stroke="rgb(${c})" stroke-width="${t.w.toFixed(1)}" stroke-linecap="round" fill="none"/>`; }).join('');
+      // guirlande : guirlandes en festons sur 8 rangs, ampoules devant (vives) et derrière (atténuées)
+      let wires = '', bulbs = '', n = 0;
+      const rows = [0.1, 0.21, 0.32, 0.43, 0.54, 0.65, 0.76, 0.87];
+      rows.forEach((f, r) => {
+        const y0 = TOP + f * (BOT - TOP), hw = half(y0) * 0.9, segs = 2 + Math.round(f * 4), sag = 6 + f * 10, tilt = (r % 2 ? 1 : -1) * 6;
+        let d = '';
+        for (let k = 0; k < segs; k++) {
+          const xa = CX - hw + (2 * hw * k) / segs, xb = CX - hw + (2 * hw * (k + 1)) / segs;
+          const ya = y0 + tilt * ((xa - CX) / hw), yb = y0 + tilt * ((xb - CX) / hw), xm = (xa + xb) / 2, ym = (ya + yb) / 2 + sag * 2;
+          d += (k ? '' : `M${xa.toFixed(1)} ${ya.toFixed(1)}`) + `Q${xm.toFixed(1)} ${ym.toFixed(1)} ${xb.toFixed(1)} ${yb.toFixed(1)}`;
+          const m = Math.max(3, Math.round((xb - xa) / 11));
+          for (let j = 0; j < m; j++) { const t = (j + 0.5) / m, x = (1 - t) * (1 - t) * xa + 2 * t * (1 - t) * xm + t * t * xb, y = (1 - t) * (1 - t) * ya + 2 * t * (1 - t) * ym + t * t * yb;
+            bulbs += `<circle class="bl" data-i="${n++}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="2.6" style="animation-delay:-${((n * 0.37) % 2.4).toFixed(2)}s"/>`; }
+        }
+        wires += `<path d="${d}"/>`;
+      });
+      // ampoules du fond (à travers les branches)
+      for (let i = 0; i < 46; i++) { const v = 0.08 + rnd() * 0.86, y = TOP + v * (BOT - TOP), x = CX + (rnd() * 2 - 1) * half(y) * 0.7;
+        bulbs = `<circle class="bl back" data-i="${n++}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="1.9"/>` + bulbs; }
+      this._nb = n;
+      return `<svg viewBox="0 0 400 520" class="tree" role="img" aria-label="Aperçu du sapin">
+      <defs>
+        <radialGradient id="aura" cx=".5" cy=".55" r=".5"><stop offset="0" style="stop-color:var(--c,#f6d68a);stop-opacity:.22"/><stop offset="1" style="stop-color:var(--c,#f6d68a);stop-opacity:0"/></radialGradient>
+        <linearGradient id="shade" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#000" stop-opacity=".35"/><stop offset=".45" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".45"/></linearGradient>
+        <radialGradient id="star"><stop offset="0" stop-color="#fffbe9"/><stop offset=".35" stop-color="#f6d68a" stop-opacity=".9"/><stop offset="1" stop-color="#f6d68a" stop-opacity="0"/></radialGradient>
+        <filter id="glow" x="-300%" y="-300%" width="700%" height="700%"><feGaussianBlur stdDeviation="2.4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+      </defs>
+      <ellipse class="aura" cx="200" cy="270" rx="200" ry="230" fill="url(#aura)"/>
+      <ellipse cx="200" cy="496" rx="150" ry="13" fill="rgba(0,0,0,.45)"/>
+      <path d="M188 440 L212 440 L215 488 L185 488 Z" fill="#3a2516"/>
+      <path d="M150 478 Q200 470 250 478 L244 500 Q200 506 156 500 Z" fill="#5b1520"/><path d="M152 480 Q200 473 248 480" stroke="#8a2a33" stroke-width="2" fill="none"/>
+      <g class="needles">${needles}</g>
+      <g class="wire" fill="none" stroke="rgba(20,24,20,.85)" stroke-width="1">${wires}</g>
+      <g class="bulbs" filter="url(#glow)">${bulbs}</g>
+      <g class="star"><circle cx="200" cy="52" r="26" fill="url(#star)" class="halo"/><path d="M200 34 L203.5 47.5 L216 44 L206 52 L216 60 L203.5 56.5 L200 70 L196.5 56.5 L184 60 L194 52 L184 44 L196.5 47.5 Z" fill="#f6d68a" stroke="#fff3c6" stroke-width=".8"/></g>
+    </svg>`;
     }
     _build() {
       this._b = true;
       const r = this.attachShadow({ mode: 'open' });
-      const flakes = Array.from({ length: 34 }, (_, i) => `<i style="left:${(i * 29) % 100}%;animation-delay:-${(i * 1.3) % 16}s;animation-duration:${11 + (i % 7) * 2}s;font-size:${7 + (i % 4) * 4}px">❄</i>`).join('');
       r.innerHTML = `<style>
-  :host{display:block;--g:rgba(255,255,255,.055);--b:rgba(255,255,255,.1);--t:#f3eee6;--m:rgba(243,238,230,.62);--a:#ffd27a;--c:#ffb35c;--ok:#3ddc84}
+  :host{display:block;--g:rgba(38,28,58,.55);--g2:rgba(25,18,38,.72);--b:rgba(246,214,138,.18);--b2:rgba(255,255,255,.08);--t:#fff;--m:#d9c4f0;--m2:#9d8fb3;--a:#f6d68a;--a2:#d4a23c;--ok:#7fdc9a;--c:#f6d68a}
   *{box-sizing:border-box}
-  .w{position:relative;overflow:hidden;border-radius:22px;padding:16px;color:var(--t);font:500 14px system-ui,Roboto,sans-serif;min-height:calc(100vh - 70px);
-     background:radial-gradient(120% 80% at 30% 0%,#1d1131 0%,#0b0714 55%,#06040b 100%);isolation:isolate}
-  .w:before{content:'';position:absolute;inset:-20%;z-index:-1;background:radial-gradient(30% 25% at 12% 6%,rgba(255,40,60,.15),transparent 70%),radial-gradient(30% 25% at 88% 10%,rgba(30,200,90,.12),transparent 70%),radial-gradient(40% 30% at 30% 100%,rgba(255,200,90,.10),transparent 70%)}
-  .snow{position:absolute;inset:0;pointer-events:none;z-index:-1}.snow i{position:absolute;top:-24px;color:rgba(255,255,255,.5);font-style:normal;animation:fall linear infinite}
-  @keyframes fall{to{transform:translateY(115vh) rotate(360deg)}}
-  .hd{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}
-  .ttl{font:300 30px/1.1 system-ui}.ttl b{font-weight:600;background:linear-gradient(90deg,#ff5a5a,#ffd27a,#3ddc84);-webkit-background-clip:text;background-clip:text;color:transparent}
-  .sub{color:var(--m);font-size:13px;margin-top:4px}
-  .cd{display:flex;gap:8px;flex-wrap:wrap}.cd div{background:var(--g);border:1px solid var(--b);border-radius:14px;padding:8px 12px;text-align:center;min-width:80px}
-  .cd b{display:block;font:300 24px system-ui;color:var(--a)}.cd span{font-size:11px;color:var(--m);line-height:1.2;display:block}
-  .grid{display:grid;grid-template-columns:minmax(300px,0.95fr) 1.35fr;gap:14px;align-items:start}
-  @media (max-width:900px){.grid{grid-template-columns:1fr}}
-  .p{background:var(--g);border:1px solid var(--b);border-radius:18px;padding:14px;backdrop-filter:blur(8px)}
-  .h{font-size:11px;letter-spacing:1.2px;text-transform:uppercase;color:var(--m);margin-bottom:10px;display:flex;justify-content:space-between;gap:8px;align-items:center}
-  .h i{font-style:normal;text-transform:none;letter-spacing:0}
-  .left{display:flex;flex-direction:column;gap:12px;position:sticky;top:8px}
-  .treebox{position:relative;display:flex;flex-direction:column;align-items:center}
-  .tree{width:100%;max-width:400px;height:auto}
-  .bl{fill:#333;transition:fill .5s}
-  .bl.back{opacity:.55}
-  .on .bl{animation:tw 2.4s ease-in-out infinite alternate}
-  .off .bl{fill:#2a2a30!important;animation:none}
-  .music .bl{animation:beat .45s ease-in-out infinite alternate}
-  @keyframes tw{from{opacity:.55}to{opacity:1}}
-  @keyframes beat{from{opacity:.35;transform-box:fill-box;transform-origin:center;transform:scale(.8)}to{opacity:1;transform:scale(1.15)}}
+  ha-icon{--mdc-icon-size:20px;display:inline-flex}
+  .w{color:var(--t);font:500 14px/1.4 system-ui,Roboto,sans-serif;padding:12px;display:flex;flex-direction:column;gap:12px}
+  .p{background:var(--g);border:1px solid var(--b);border-radius:18px;padding:16px;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+  .top{display:flex;align-items:center;gap:14px;padding:12px 16px}
+  .id{display:flex;align-items:center;gap:12px;flex:1;min-width:0}
+  .id .ico{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;background:rgba(246,214,138,.12);color:var(--a)}
+  h1{margin:0;font:600 18px system-ui;color:var(--a);letter-spacing:.2px}
+  .id p{margin:2px 0 0;color:var(--m2);font-size:12.5px}
+  .stat{display:flex;flex-direction:column;align-items:flex-end;gap:4px;min-width:0}
+  .pill{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;font:600 12px system-ui;background:rgba(255,255,255,.07);color:var(--m)}
+  .pill:before{content:'';width:7px;height:7px;border-radius:50%;background:var(--m2)}
+  .pill.on{background:rgba(127,220,154,.14);color:var(--ok)}.pill.on:before{background:var(--ok);box-shadow:0 0 8px var(--ok)}
+  .pill.ko{background:rgba(240,122,122,.14);color:#f3a0a0}.pill.ko:before{background:#f07a7a}
+  .amb{color:var(--m);font-size:12.5px;max-width:260px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .pwr{width:52px;height:52px;border-radius:50%;border:1px solid var(--b);background:rgba(255,255,255,.06);color:var(--m2);cursor:pointer;display:grid;place-items:center;transition:.2s;flex:none}
+  .pwr ha-icon{--mdc-icon-size:26px}
+  .pwr.on{background:radial-gradient(circle at 50% 35%,#fff3c9,var(--a) 45%,var(--a2));color:#2a1d44;border-color:transparent;box-shadow:0 0 22px rgba(246,214,138,.45)}
+  .grid{display:grid;grid-template-columns:minmax(280px,340px) 1fr;gap:12px;align-items:start}
+  @media (max-width:860px){.grid{grid-template-columns:1fr}}
+  .grid>*{min-width:0}.left{display:flex;flex-direction:column;gap:12px}
+  .h{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 12px;font:700 11px system-ui;letter-spacing:1.1px;text-transform:uppercase;color:var(--m2)}
+  .h b{font:600 12px system-ui;letter-spacing:0;text-transform:none;color:var(--m)}
+  .hero{padding:10px 14px 14px;display:flex;flex-direction:column;align-items:center}
+  .tree{width:100%;max-width:290px;height:auto;display:block}
+  .bl{fill:#3a3442;transition:fill .8s}.bl.back{opacity:.45}.aura{transition:opacity .6s}.off .aura{opacity:0}
+  .on .bl{animation:tw 2.4s ease-in-out infinite alternate}@keyframes tw{from{opacity:.6}to{opacity:1}}
+  .off .star{opacity:.3}.off .halo{display:none}
   .seg .bl{cursor:pointer}.bl.pick{stroke:#fff;stroke-width:2.4}
-  .off .star{opacity:.35}.off .halo{display:none}
-  .halo{animation:pulse 3s ease-in-out infinite alternate}@keyframes pulse{to{opacity:.5}}
-  @media (prefers-reduced-motion:reduce){.snow i,.bl,.halo{animation:none!important}}
-  .pw{display:flex;align-items:center;gap:12px;width:100%}
-  .bulb{width:58px;height:58px;border-radius:50%;border:0;cursor:pointer;display:grid;place-items:center;font-size:24px;color:#fff;flex:none;
-        background:radial-gradient(circle at 50% 40%,var(--c),color-mix(in srgb,var(--c) 30%,#000) 75%);box-shadow:0 0 26px 4px color-mix(in srgb,var(--c) 55%,transparent)}
-  .bulb.off{background:#2a2433;box-shadow:none;color:rgba(255,255,255,.45)}
-  .stt{font-size:16px}.stm{display:block;color:var(--m);font-size:12px;margin-top:2px}
-  .sl{width:100%}.sl label{display:flex;justify-content:space-between;color:var(--m);font-size:12px;margin-bottom:4px}
-  input[type=range]{width:100%;accent-color:var(--a);height:26px}
-  .tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
-  .tabs button{border:1px solid var(--b);background:rgba(255,255,255,.04);color:var(--m);border-radius:12px;padding:8px 12px;font:600 13px system-ui;cursor:pointer}
-  .tabs button.on{color:#15101f;background:var(--a);border-color:var(--a)}
-  .gr{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px}
-  .ch{border:1px solid var(--b);background:rgba(255,255,255,.04);color:var(--t);border-radius:14px;padding:10px 6px;cursor:pointer;font:600 12px system-ui;display:flex;flex-direction:column;align-items:center;gap:7px;text-align:center;min-height:74px;position:relative}
-  .ch:hover{background:rgba(255,255,255,.09)}.ch.on{border-color:var(--a);box-shadow:0 0 0 1px var(--a) inset}
-  .ch .dot{width:26px;height:26px;border-radius:50%;box-shadow:0 0 14px 2px currentColor}
-  .ch img{width:30px;height:30px;object-fit:contain;filter:drop-shadow(0 0 4px rgba(255,210,122,.4))}
-  .ch .fv{position:absolute;top:3px;right:6px;font-size:13px;opacity:.35}.ch .fv.y{opacity:1}
-  .row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid var(--b)}
-  .row:first-child{border-top:0}.row small{display:block;color:var(--m);font-size:12px;margin-top:2px}
-  .tg{width:50px;height:28px;border-radius:14px;border:0;background:rgba(255,255,255,.15);position:relative;cursor:pointer;flex:none}
-  .tg:after{content:'';position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;transition:.2s}.tg.on{background:var(--ok)}.tg.on:after{left:25px}
-  input[type=time],input[type=search]{background:rgba(255,255,255,.06);border:1px solid var(--b);color:var(--t);border-radius:10px;padding:7px 10px;font:600 14px system-ui;color-scheme:dark}
-  input[type=search]{width:100%;margin-bottom:10px}
-  input[type=color]{width:46px;height:38px;border:1px solid var(--b);border-radius:10px;background:none;padding:2px;cursor:pointer}
-  .cats{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;margin-bottom:8px}
-  .cats button{flex:none;border:1px solid var(--b);background:none;color:var(--m);border-radius:10px;padding:5px 10px;font:600 12px system-ui;cursor:pointer}.cats button.on{color:var(--a);border-color:var(--a)}
-  .bt{border:1px solid var(--b);background:rgba(255,255,255,.05);color:var(--t);border-radius:11px;padding:8px 12px;font:600 13px system-ui;cursor:pointer}
-  .bt.pri{background:var(--a);color:#15101f;border-color:var(--a)}
-  .tm{display:flex;gap:6px;flex-wrap:wrap}
-  .note{color:var(--m);font-size:12px;line-height:1.45}.note b{color:var(--t)}
-  .info{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:12.5px}.info span{color:var(--m)}
-  .pill{display:inline-block;padding:2px 8px;border-radius:9px;font-size:11px;font-weight:700}.pill.ok{background:rgba(61,220,132,.15);color:var(--ok)}.pill.ko{background:rgba(255,120,120,.15);color:#ff9a9a}
-  .toast{position:fixed;left:50%;bottom:22px;transform:translate(-50%,40px);opacity:0;background:#241b33;border:1px solid var(--b);padding:10px 16px;border-radius:12px;transition:.3s;z-index:9;font-size:13px}
+  @media (prefers-reduced-motion:reduce){.bl,.halo{animation:none!important}}
+  .plan{width:100%;display:flex;justify-content:space-between;gap:8px;margin-top:6px;padding-top:10px;border-top:1px solid var(--b2);font-size:12.5px;color:var(--m)}
+  .plan b{color:var(--t);font-weight:600}
+  .sl{display:flex;align-items:center;gap:12px}
+  .sl ha-icon{color:var(--m2)}
+  .sl output{min-width:44px;text-align:right;font:600 14px system-ui;color:var(--a)}
+  input[type=range]{-webkit-appearance:none;appearance:none;flex:1;height:8px;border-radius:4px;background:linear-gradient(90deg,var(--a) var(--v,50%),rgba(255,255,255,.12) var(--v,50%));outline:none;cursor:pointer}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;border-radius:50%;background:#fff;border:3px solid var(--a);box-shadow:0 2px 6px rgba(0,0,0,.5)}
+  input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;background:#fff;border:3px solid var(--a)}
+  input[type=range].kel{background:linear-gradient(90deg,#ff8a2a,#ffd9a8,#fff,#cfe4ff)}
+  .chips{display:flex;gap:6px;flex-wrap:wrap}
+  .chip{border:1px solid var(--b2);background:rgba(255,255,255,.05);color:var(--m);border-radius:10px;padding:7px 12px;font:600 12.5px system-ui;cursor:pointer;transition:.15s}
+  .chip:hover{border-color:var(--b);color:var(--t)}.chip.on{background:var(--a);border-color:var(--a);color:#2a1d44}
+  .chip.ghost{background:none}
+  .sub{color:var(--m2);font-size:12px;margin-top:8px}
+  .row{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--b2)}
+  .row:first-of-type{border-top:0;padding-top:0}
+  .row .nm{flex:1;min-width:0}.row .nm small{display:block;color:var(--m2);font-size:12px}
+  .sw{width:26px;height:26px;border-radius:8px;border:1px solid var(--b2);flex:none;background:#2d2a36}
+  .tg{width:46px;height:26px;border-radius:13px;border:0;background:rgba(255,255,255,.16);position:relative;cursor:pointer;flex:none;transition:.2s}
+  .tg:after{content:'';position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:.2s}
+  .tg.on{background:var(--a)}.tg.on:after{left:23px}
+  .nav{display:flex;gap:4px;padding:4px;background:var(--g2);border-radius:14px;overflow-x:auto;margin-bottom:14px;scrollbar-width:none}
+  .nav::-webkit-scrollbar{display:none}
+  .nav button{flex:1;min-width:max-content;display:flex;align-items:center;justify-content:center;gap:6px;border:0;background:none;color:var(--m2);border-radius:10px;padding:9px 12px;font:600 13px system-ui;cursor:pointer;transition:.15s}
+  .nav button ha-icon{--mdc-icon-size:18px}
+  .nav button:hover{color:var(--t)}.nav button.on{background:rgba(246,214,138,.16);color:var(--a)}
+  .tool{display:flex;gap:10px;align-items:center;margin-bottom:10px}
+  .search{flex:1;display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.06);border:1px solid var(--b2);border-radius:12px;padding:0 12px;color:var(--m2)}
+  .search input{flex:1;background:none;border:0;outline:0;color:var(--t);font:500 14px system-ui;padding:10px 0}
+  .cats{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;margin-bottom:12px;scrollbar-width:thin}
+  .cats .chip{flex:none}.cats .chip span{opacity:.6;margin-left:4px;font-weight:500}
+  .scn{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:10px;max-height:calc(100vh - 330px);min-height:280px;overflow-y:auto;padding:2px;scrollbar-width:thin}
+  .tile{position:relative;border:1px solid var(--b2);background:rgba(255,255,255,.035);color:var(--t);border-radius:14px;padding:12px 8px 10px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;font:600 12.5px/1.25 system-ui;transition:.15s;min-height:132px}
+  .tile:hover{background:rgba(255,255,255,.08);border-color:var(--b)}
+  .tile .im{width:64px;height:64px;border-radius:50%;background:#1b1823;display:grid;place-items:center;overflow:hidden;box-shadow:inset 0 0 0 1px rgba(255,255,255,.06)}
+  .tile img{width:64px;height:64px;object-fit:contain;transform:scale(1.2)}
+  .tile .pl{display:flex;gap:3px;margin-top:auto}.tile .pl i{width:9px;height:9px;border-radius:50%}
+  .tile.on{border-color:var(--a);background:rgba(246,214,138,.1);box-shadow:0 0 0 1px var(--a) inset}
+  .tile.on:after{content:'Actif';position:absolute;top:7px;left:8px;font:700 9.5px system-ui;letter-spacing:.6px;text-transform:uppercase;color:#2a1d44;background:var(--a);padding:2px 6px;border-radius:6px}
+  .fv{position:absolute;top:5px;right:5px;width:26px;height:26px;border-radius:8px;display:grid;place-items:center;color:var(--m2);opacity:.55}
+  .fv ha-icon{--mdc-icon-size:17px}.fv.y{color:var(--a);opacity:1}.tile:hover .fv{opacity:1}
+  .sws{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:10px}
+  .swb{border:1px solid var(--b2);background:rgba(255,255,255,.035);color:var(--t);border-radius:14px;padding:12px 8px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:8px;font:600 12.5px system-ui;transition:.15s}
+  .swb:hover{border-color:var(--b)}.swb.on{border-color:var(--a);box-shadow:0 0 0 1px var(--a) inset}
+  .swb i{width:34px;height:34px;border-radius:50%;box-shadow:0 0 14px -2px var(--x)}
+  .swb small{color:var(--m2);font-weight:500;font-size:11.5px}
+  input[type=color]{width:44px;height:36px;border:1px solid var(--b2);border-radius:10px;background:none;padding:2px;cursor:pointer}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  td,th{padding:9px 4px;border-top:1px solid var(--b2);text-align:left}th{color:var(--m2);font:700 11px system-ui;text-transform:uppercase;letter-spacing:.8px;border-top:0}
+  tr.now td{color:var(--a)}
+  .note{color:var(--m2);font-size:12.5px;line-height:1.5}.note b{color:var(--m)}
+  .kv{display:grid;grid-template-columns:auto 1fr;gap:8px 16px;font-size:13px}.kv span{color:var(--m2)}
+  .btn{border:1px solid var(--b);background:rgba(246,214,138,.12);color:var(--a);border-radius:10px;padding:9px 14px;font:600 13px system-ui;cursor:pointer}
+  .btn.pri{background:var(--a);color:#2a1d44;border-color:var(--a)}
+  .toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,40px);opacity:0;background:#241b33;border:1px solid var(--b);color:var(--t);padding:10px 16px;border-radius:12px;transition:.3s;z-index:9;font-size:13px;pointer-events:none}
   .toast.on{opacity:1;transform:translate(-50%,0)}
-  .foot{text-align:center;font-size:12px;color:var(--m);margin-top:14px}.foot b{color:var(--t);font-weight:600}
+  .foot:empty{display:none}
+  .ftxt{text-align:center;color:var(--m2);font-size:12px}
 </style>
-<div class="w"><div class="snow">${flakes}</div>
-  <div class="hd"><div><div class="ttl">🎄 <b>Joyeux Noël</b></div><div class="sub">Le sapin de la salle à manger · guirlande Govee 30 m</div></div>
-    <div class="cd"><div><b class="d24">–</b><span>jours avant<br>le réveillon</span></div><div><b class="d25">–</b><span>jours avant<br>Noël</span></div><div><b class="d1">–</b><span>jours avant<br>Nouvel An</span></div></div></div>
+<div class="w">
+  <div class="p top">
+    <div class="id"><div class="ico"><ha-icon icon="mdi:pine-tree"></ha-icon></div><div><h1>Sapin de Noël</h1><p>Salle à manger · Govee H70C5 · 30 m</p></div></div>
+    <div class="stat"><span class="pill st">–</span><span class="amb"></span></div>
+    <button class="pwr" data-a="toggle" title="Allumer / éteindre" aria-label="Allumer ou éteindre le sapin"><ha-icon icon="mdi:power"></ha-icon></button>
+  </div>
   <div class="grid">
     <div class="left">
-      <div class="p treebox"><div class="h" style="align-self:stretch">Le sapin <i class="ambl"></i></div><div class="tw">${this._tree()}</div></div>
+      <div class="p hero"><div class="tw">${this._tree()}</div><div class="plan"><span class="pl1">–</span><b class="pl2"></b></div></div>
       <div class="p">
-        <div class="pw"><button class="bulb" data-a="toggle" title="Allumer / éteindre">⏻</button><div style="flex:1"><span class="stt">–</span><span class="stm"></span></div></div>
-        <div class="sl" style="margin-top:10px"><label><span>Luminosité</span><b class="bv">–</b></label><input type="range" min="1" max="100" step="1" class="br"></div>
+        <div class="h">Luminosité</div>
+        <div class="sl"><ha-icon icon="mdi:brightness-6"></ha-icon><input type="range" min="1" max="100" step="1" class="br" aria-label="Luminosité"><output class="bv">–</output></div>
+        <div class="h" style="margin:16px 0 10px">Minuterie <b class="tmi"></b></div>
+        <div class="chips">${[15, 30, 60, 120].map((m) => `<button class="chip" data-a="tmr" data-v="${m}">${m >= 60 ? m / 60 + ' h' : m + ' min'}</button>`).join('')}<button class="chip ghost" data-a="tmr" data-v="0">Annuler</button></div>
+      </div>
+      <div class="p sync">
+        <div class="h">Lumières synchronisées <button class="tg hg" data-a="harm" aria-label="Synchronisation des lumières"></button></div>
+        ${SYNC.map(([e, n, i]) => `<div class="row" data-e="${e}"><ha-icon icon="${i}" style="color:var(--m2)"></ha-icon><div class="nm">${n}<small>–</small></div><span class="sw"></span></div>`).join('')}
+        <div class="sub">Suivent le sapin pendant la période de Noël et prennent la couleur dominante de la scène choisie ici.</div>
       </div>
     </div>
-    <div class="p">
-      <div class="tabs">${[['couleurs', '🎨 Couleurs'], ['blancs', '🕯️ Blancs'], ['scenes', '✨ Scènes'], ['musique', '🎵 Musique'], ['zones', '🧩 Zones'], ['programme', '⏰ Programme'], ['infos', 'ℹ️ Infos']].map(([k, n]) => `<button data-a="tab" data-v="${k}">${n}</button>`).join('')}</div>
+    <div class="p right">
+      <div class="nav">${TABS.map(([k, n, i]) => `<button data-a="tab" data-v="${k}"><ha-icon icon="${i}"></ha-icon>${n}</button>`).join('')}</div>
       <div class="pane"></div>
     </div>
   </div>
-  <div class="foot">✎ <b>maison_noel</b> · v${esc(this.cfg.version || '2.1.0')} · ${esc(this.cfg.date || new Date().toLocaleDateString('fr-BE'))} · Conçu et maintenu par Gregory via Claude AI</div>
-  <div class="toast"></div>
+  <div class="foot"></div>
+  <div class="toast" role="status"></div>
 </div>`;
-      r.querySelector('.w').addEventListener('click', (e) => this._click(e));
-      r.querySelector('.w').addEventListener('change', (e) => this._chg(e));
-      r.querySelector('.w').addEventListener('input', (e) => this._inp(e));
+      const w = r.querySelector('.w');
+      w.addEventListener('click', (e) => this._click(e));
+      w.addEventListener('change', (e) => this._chg(e));
+      w.addEventListener('input', (e) => this._inp(e));
+      const fd = r.querySelector('.foot');
+      if (this.cfg.footer && window.loadCardHelpers) window.loadCardHelpers().then((hp) => { const el = hp.createCardElement(this.cfg.footer); el.hass = this._h; this._foot = el; fd.appendChild(el); }).catch(() => {});
+      else fd.innerHTML = `<div class="ftxt">maison_noel · v${esc(this.cfg.version || '3.0.0')} · ${esc(this.cfg.date || '13/12/2026')}</div>`;
       this._load();
     }
     _click(e) {
-      const b = e.target.closest('[data-a]');
-      const bulb = e.target.closest('.bl');
-      if (bulb && this.tab === 'zones') { const i = +bulb.dataset.i, s = this._segOf(i); this.sel.has(s) ? this.sel.delete(s) : this.sel.add(s); this._paintSel(); return; }
+      const b = e.target.closest('[data-a]'), bulb = e.target.closest('.bl');
+      if (bulb && this.tab === 'zones') { const s = this._segOf(+bulb.dataset.i); this.sel.has(s) ? this.sel.delete(s) : this.sel.add(s); this._paintSel(); return; }
       if (!b) return;
       const a = b.dataset.a, v = b.dataset.v;
       if (a === 'toggle') this._call('light', 'toggle', {}, L);
       else if (a === 'tab') { this.tab = v; this._renderTab(); }
-      else if (a === 'col') { const c = COLORS[+v]; this._call('light', 'turn_on', { rgb_color: c[1] }, L); this._amb(c[0]); }
-      else if (a === 'wh') { const w = WHITES[+v]; this._call('light', 'turn_on', { color_temp_kelvin: w[1] }, L); this._amb(w[0]); }
-      else if (a === 'cat') { this.cat = +v; this._renderTab(); }
+      else if (a === 'harm') this._call('input_boolean', 'toggle', {}, HARM);
+      else if (a === 'prog') this._call('input_boolean', 'toggle', {}, PROG);
+      else if (a === 'col') { const c = COLORS[+v]; this._call('light', 'turn_on', { rgb_color: c[1] }, L); this._amb('Couleur : ' + c[0], []); }
+      else if (a === 'wh') { const w = WHITES[+v]; this._call('light', 'turn_on', { color_temp_kelvin: w[1] }, L); this._amb('Blanc : ' + w[0], []); }
+      else if (a === 'cat') { this.cat = +v; this.q = ''; this._renderScenes(true); }
+      else if (a === 'fav') { e.stopPropagation(); const f = new Set(this._fav); f.has(v) ? f.delete(v) : f.add(v); this._fav = [...f]; try { localStorage.setItem('noel_fav', JSON.stringify(this._fav)); } catch (er) {} this._renderScenes(); }
       else if (a === 'sc') {
-        if (e.target.closest('.fv')) { const f = new Set(this._fav); f.has(v) ? f.delete(v) : f.add(v); this._fav = [...f]; try { localStorage.setItem('noel_fav', JSON.stringify(this._fav)); } catch (er) {} this._renderTab(); return; }
-        const s = this._scene(v); this._sh('scene', v); this._amb('Scène : ' + (s ? s.name : v)); this._toast('✨ ' + (s ? s.name : 'Scène'));
+        if (e.target.closest('.fv')) return;
+        const s = this._scene(v); if (!s) return; const m = this._meta(s);
+        if (this._h.states[L] && this._h.states[L].state !== 'on') this._call('light', 'turn_on', {}, L);
+        this._sh('scene', v); this._amb('Scène : ' + m.name, m.pal); this._toast('Scène « ' + m.name + ' »');
       }
-      else if (a === 'mus') { const s = this.shadowRoot.querySelector('.sens'); this._cl('music', v + ' ' + (s ? s.value : 60), '🎵 Mode musique').then((k) => k && this._amb('Musique : ' + b.textContent.trim())); }
-      else if (a === 'diy') { this._cl('diy', v, '🎨 DIY').then((k) => k && this._amb('DIY : ' + b.textContent.trim())); }
-      else if (a === 'segall') { const n = this._nseg(); this.sel = new Set(Array.from({ length: n }, (_, i) => i)); this._paintSel(); }
+      else if (a === 'mus') { const s = this.shadowRoot.querySelector('.sens'); this._cl('music', v + ' ' + (s ? s.value : 60), 'Mode musique activé').then((k) => k && this._amb('Musique : ' + b.textContent.trim(), [])); }
+      else if (a === 'diy') { this._cl('diy', v, 'Effet DIY lancé').then((k) => k && this._amb('DIY : ' + b.textContent.trim(), [])); }
+      else if (a === 'segall') { this.sel = new Set(Array.from({ length: this._nseg() }, (_, i) => i)); this._paintSel(); }
       else if (a === 'segnone') { this.sel.clear(); this._paintSel(); }
       else if (a === 'segapply') {
-        if (!this.sel.size) return this._toast('Touche des ampoules du sapin pour choisir les zones');
+        if (!this.sel.size) return this._toast('Touchez des ampoules du sapin pour choisir les zones');
         const c = this.shadowRoot.querySelector('.segc').value, n = parseInt(c.slice(1), 16);
         this._segCol = this._segCol || {}; [...this.sel].forEach((s) => (this._segCol[s] = c));
-        this._cl('seg', n + ' ' + [...this.sel].sort((x, y) => x - y).join(','), '🧩 Zones colorées').then((k) => k && this._amb('Couleurs par zones')); this._paint();
+        this._cl('seg', n + ' ' + [...this.sel].sort((x, y) => x - y).join(','), 'Zones colorées').then((k) => k && this._amb('Couleurs par zones', [c.slice(1)])); this._paint();
       }
       else if (a === 'segpat') {
-        const n = this._nseg(), cols = v.split(','); this._segCol = {};
-        const groups = {}; for (let i = 0; i < n; i++) { const c = cols[i % cols.length]; this._segCol[i] = c; (groups[c] = groups[c] || []).push(i); }
-        Object.entries(groups).reduce((p, [c, segs]) => p.then((k) => k !== false && this._cl('seg', parseInt(c.slice(1), 16) + ' ' + segs.join(','))), Promise.resolve()).then((k) => k && this._toast('🧩 Motif appliqué'));
-        this._amb('Motif : ' + b.title); this._paint();
+        const n = this._nseg(), cols = v.split(','); this._segCol = {}; const groups = {};
+        for (let i = 0; i < n; i++) { const c = cols[i % cols.length]; this._segCol[i] = c; (groups[c] = groups[c] || []).push(i); }
+        Object.entries(groups).reduce((p, [c, segs]) => p.then((k) => k !== false && this._cl('seg', parseInt(c.slice(1), 16) + ' ' + segs.join(','))), Promise.resolve()).then((k) => k && this._toast('Motif appliqué'));
+        this._amb('Motif : ' + b.title, cols.map((c) => c.slice(1))); this._paint();
       }
-      else if (a === 'tmr') { if (v === '0') this._call('timer', 'cancel', {}, TMR); else { const m = +v; this._call('timer', 'start', { duration: `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}:00` }, TMR); this._toast(`⏳ Extinction dans ${m >= 60 ? m / 60 + ' h' : m + ' min'}`); } }
-      else if (a === 'prog') this._call('input_boolean', 'toggle', {}, 'input_boolean.noel_programme');
-      else if (a === 'refresh') { this._toast('Mise à jour…'); window.__noelCapsTry = Date.now(); this._cl('catalog').then(() => this._cl('caps')).then(() => this._load()).then(() => this._toast(this._cloudOk() ? '☁️ Cloud Govee connecté' : '☁️ Cloud : ' + ((this.caps && (this.caps.error || this.caps.cloud)) || '?'))); }
+      else if (a === 'tmr') { if (v === '0') this._call('timer', 'cancel', {}, TMR); else { const m = +v; this._call('timer', 'start', { duration: `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}:00` }, TMR); this._toast(`Extinction dans ${m >= 60 ? m / 60 + ' h' : m + ' min'}`); } }
+      else if (a === 'refresh') { this._toast('Mise à jour…'); this._cl('catalog').then(() => this._cl('caps')).then(() => this._load()).then(() => this._toast(this._cloudOk() ? 'Cloud Govee connecté' : 'Cloud Govee indisponible')); }
     }
     _chg(e) {
       const t = e.target;
       if (t.classList.contains('br')) { this._hold = Date.now(); this._call('light', 'turn_on', { brightness_pct: +t.value }, L); }
-      else if (t.classList.contains('pick')) { const h = t.value; this._call('light', 'turn_on', { rgb_color: [1, 3, 5].map((i) => parseInt(h.substr(i, 2), 16)) }, L); this._amb('Couleur ' + h); }
-      else if (t.classList.contains('kel')) { this._call('light', 'turn_on', { color_temp_kelvin: +t.value }, L); this._amb('Blanc ' + t.value + ' K'); }
-      else if (t.classList.contains('ext') && t.value) this._call('input_datetime', 'set_datetime', { time: t.value + ':00' }, 'input_datetime.noel_extinction');
-      else if (t.classList.contains('allu') && t.value) this._call('input_datetime', 'set_datetime', { time: t.value + ':00' }, 'input_datetime.noel_allumage');
-      else if (t.classList.contains('modep')) this._call('input_select', 'select_option', { option: t.value }, 'input_select.noel_allumage_mode');
+      else if (t.classList.contains('pick')) { this._call('light', 'turn_on', { rgb_color: toRgb(t.value) }, L); this._amb('Couleur : ' + t.value, [t.value.slice(1)]); }
+      else if (t.classList.contains('kel')) { this._call('light', 'turn_on', { color_temp_kelvin: +t.value }, L); this._amb('Blanc : ' + t.value + ' K', []); }
     }
     _inp(e) {
       const t = e.target;
-      if (t.classList.contains('br')) { this._hold = Date.now(); this.shadowRoot.querySelector('.bv').textContent = t.value + ' %'; }
-      else if (t.classList.contains('q')) { this.q = t.value; clearTimeout(this._qt); this._qt = setTimeout(() => this._renderScenes(), 200); }
-      else if (t.classList.contains('kel')) this.shadowRoot.querySelector('.kv').textContent = t.value + ' K';
+      if (t.classList.contains('br')) { this._hold = Date.now(); this.shadowRoot.querySelector('.bv').textContent = t.value + ' %'; t.style.setProperty('--v', t.value + '%'); }
+      else if (t.classList.contains('q')) { this.q = t.value; clearTimeout(this._qt); this._qt = setTimeout(() => this._renderScenes(), 180); }
+      else if (t.classList.contains('kel')) this.shadowRoot.querySelector('.kvv').textContent = t.value + ' K';
       else if (t.classList.contains('sens')) this.shadowRoot.querySelector('.sv').textContent = t.value;
     }
     _nseg() { return (this.caps && this.caps.segments) || 15; }
-    _segOf(i) { return Math.min(this._nseg() - 1, Math.floor((i / N) * this._nseg())); }
+    _segOf(i) { return Math.min(this._nseg() - 1, Math.floor((i / (this._nb || N)) * this._nseg())); }
     _scene(id) { if (!this.catalog) return null; for (const c of this.catalog.categories) for (const s of c.scenes) if (String(s.id) === String(id)) return s; return null; }
     _cloudOk() { return this.caps && this.caps.cloud === 'ok'; }
-    _cloudMsg() {
-      const st = this.caps ? this.caps.cloud : 'absent';
-      return `<div class="note">Cette fonction passe par le <b>cloud Govee officiel</b> (le réseau local ne la permet pas).<br>
-        ${st === 'no_key' || st === 'absent' ? `Pour l'activer, ajoute dans <b>secrets.yaml</b> la ligne <b>govee_api_key: ta_clé</b>. La carte la détecte toute seule (ou touche « Mettre à jour » dans l'onglet Infos).` : `Erreur cloud : ${esc(this.caps.error || '')}`}</div>`;
-    }
+    _cloudMsg() { return `<div class="note">Cette fonction passe par le <b>cloud Govee</b> (non disponible en local). ${this.caps && this.caps.error ? 'Erreur : ' + esc(this.caps.error) : 'Vérifiez la clé <b>govee_api_key</b> dans secrets.yaml puis « Mettre à jour » dans l\'onglet Appareil.'}</div>`; }
     _renderTab() {
-      const r = this.shadowRoot; if (!r) return;
-      r.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('on', b.dataset.v === this.tab));
+      const r = this.shadowRoot; if (!r || !this._h) return;
+      r.querySelectorAll('.nav button').forEach((b) => b.classList.toggle('on', b.dataset.v === this.tab));
       r.querySelector('.tw').classList.toggle('seg', this.tab === 'zones');
-      const p = r.querySelector('.pane'), H = this._h.states;
-      const t = this.tab;
-      if (t === 'couleurs') p.innerHTML = `<div class="h">Couleurs unies</div><div class="gr">${COLORS.map((c, i) => `<button class="ch" data-a="col" data-v="${i}"><span class="dot" style="background:${hex(c[1])};color:${hex(c[1])}"></span>${c[0]}</button>`).join('')}</div>
-        <div class="row" style="margin-top:12px"><div>Couleur libre<small>16 millions de couleurs</small></div><input type="color" class="pick" value="#ff0000"></div>`;
-      else if (t === 'blancs') p.innerHTML = `<div class="h">Blancs</div><div class="gr">${WHITES.map((w, i) => `<button class="ch" data-a="wh" data-v="${i}"><span class="dot" style="background:${hex(k2rgb(w[1]))};color:${hex(k2rgb(w[1]))}"></span>${w[0]}<small style="color:var(--m)">${w[1]} K</small></button>`).join('')}</div>
-        <div class="sl" style="margin-top:12px"><label><span>Température réglable</span><b class="kv">2700 K</b></label><input type="range" min="2000" max="9000" step="100" value="2700" class="kel"></div>`;
-      else if (t === 'scenes') { p.innerHTML = `<div class="h">Scènes Govee <i>${this.catalog ? this.catalog.categories.reduce((n, c) => n + c.scenes.length, 0) + ' effets' : ''}</i></div>${this.catalog ? `<input type="search" class="q" placeholder="Rechercher une scène…" value="${esc(this.q)}"><div class="cats"></div><div class="gr scn"></div>` : `<div class="note">Le catalogue n'est pas encore chargé. Touche « Mettre à jour » dans l'onglet Infos.</div>`}`; this._renderScenes(); }
-      else if (t === 'musique') p.innerHTML = `<div class="h">Synchronisation musicale <i>micro intégré du contrôleur</i></div>${this._cloudOk() && this.caps.music && this.caps.music.length ? `<div class="sl"><label><span>Sensibilité</span><b class="sv">60</b></label><input type="range" min="0" max="100" value="60" class="sens"></div><div class="gr" style="margin-top:8px">${this.caps.music.map((m) => `<button class="ch" data-a="mus" data-v="${m.id}">🎵<br>${esc(m.name)}</button>`).join('')}</div>` : this._cloudMsg()}`;
-      else if (t === 'zones') p.innerHTML = `<div class="h">Couleur par zones <i>RGBWIC · ${this._nseg()} zones</i></div>${this._cloudOk() ? `<div class="note">Touche les ampoules du sapin pour choisir des zones, choisis la couleur, puis « Appliquer ».</div>
-        <div class="row"><div>Couleur<small class="nsel">0 zone choisie</small></div><input type="color" class="segc" value="#ff0000"></div>
-        <div class="tm"><button class="bt pri" data-a="segapply">Appliquer</button><button class="bt" data-a="segall">Tout</button><button class="bt" data-a="segnone">Aucune</button></div>
-        <div class="h" style="margin-top:14px">Motifs</div><div class="gr">${[['Noël classique', '#ff0000,#00c828,#ffd27a'], ['Sucre d\'orge', '#ff0000,#ffffff'], ['Sapin doré', '#00c828,#ffb000'], ['Hiver', '#ffffff,#3d9bff'], ['Arc-en-ciel', '#ff0000,#ff8000,#ffd000,#00c828,#3d7bff,#9a3dff'], ['Rose & or', '#ff4fa0,#ffb000']].map(([n, c]) => `<button class="ch" data-a="segpat" data-v="${c}" title="${n}"><span style="display:flex;gap:3px">${c.split(',').map((x) => `<span class="dot" style="width:14px;height:14px;background:${x};color:${x}"></span>`).join('')}</span>${n}</button>`).join('')}</div>` : this._cloudMsg()}`;
-      else if (t === 'programme') {
-        const pg = H['input_boolean.noel_programme'], ex = H['input_datetime.noel_extinction'], al = H['input_datetime.noel_allumage'], md = H['input_select.noel_allumage_mode'], tm = H[TMR], sun = H['sun.sun'];
-        p.innerHTML = `<div class="h">Programme automatique</div>
-        <div class="row"><div>Programme actif<small>tous les jours</small></div><button class="tg ${pg && pg.state === 'on' ? 'on' : ''}" data-a="prog"></button></div>
-        <div class="row"><div>Allumage<small>${sun && sun.attributes.next_setting ? 'coucher du soleil : ' + new Date(sun.attributes.next_setting).toLocaleTimeString('fr-BE', { hour: '2-digit', minute: '2-digit' }) : ''}</small></div>
-          <div style="display:flex;gap:6px;align-items:center"><select class="modep bt">${(md ? md.attributes.options : []).map((o) => `<option ${md.state === o ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>${md && md.state === 'Heure fixe' ? `<input type="time" class="allu" value="${al ? al.state.slice(0, 5) : '16:30'}">` : ''}</div></div>
-        <div class="row"><div>Extinction<small>chaque soir</small></div><input type="time" class="ext" value="${ex ? ex.state.slice(0, 5) : '23:00'}"></div>
-        <div class="h" style="margin-top:14px">Minuterie <i class="tmi">${tm && tm.state === 'active' ? 'en cours' : ''}</i></div>
-        <div class="tm">${[15, 30, 60, 120].map((m) => `<button class="bt" data-a="tmr" data-v="${m}">${m >= 60 ? m / 60 + ' h' : m + ' min'}</button>`).join('')}<button class="bt" data-a="tmr" data-v="0">Annuler</button></div>`;
-      }
-      else if (t === 'infos') {
-        const s = H[S], c = this.caps;
-        p.innerHTML = `<div class="h">Appareil</div><div class="info">
+      const p = r.querySelector('.pane'), H = this._h.states, t = this.tab;
+      if (t === 'scenes') {
+        const n = this.catalog ? this.catalog.categories.reduce((x, c) => x + c.scenes.length, 0) : 0;
+        p.innerHTML = this.catalog ? `<div class="tool"><label class="search"><ha-icon icon="mdi:magnify"></ha-icon><input type="search" class="q" placeholder="Rechercher parmi ${n} scènes" value="${esc(this.q)}" aria-label="Rechercher une scène"></label></div><div class="cats"></div><div class="scn"></div>` : `<div class="note">Catalogue des scènes indisponible : onglet Appareil → « Mettre à jour ».</div>`;
+        this._renderScenes(true);
+      } else if (t === 'couleurs') {
+        p.innerHTML = `<div class="h">Couleurs unies</div><div class="sws">${COLORS.map((c, i) => `<button class="swb" data-a="col" data-v="${i}"><i style="background:${hex(c[1])};--x:${hex(c[1])}"></i>${c[0]}</button>`).join('')}</div>
+          <div class="row" style="margin-top:14px;border-top:1px solid var(--b2);padding-top:12px"><div class="nm">Couleur personnalisée<small>Choisir n'importe quelle teinte</small></div><input type="color" class="pick" value="#ff1a1a" aria-label="Couleur personnalisée"></div>`;
+      } else if (t === 'blancs') {
+        p.innerHTML = `<div class="h">Blancs</div><div class="sws">${WHITES.map((w, i) => `<button class="swb" data-a="wh" data-v="${i}"><i style="background:${hex(k2rgb(w[1]))};--x:${hex(k2rgb(w[1]))}"></i>${w[0]}<small>${w[1]} K</small></button>`).join('')}</div>
+          <div class="h" style="margin-top:16px">Température <b class="kvv">2700 K</b></div><div class="sl"><input type="range" min="2000" max="9000" step="100" value="2700" class="kel" aria-label="Température de blanc"></div>`;
+      } else if (t === 'musique') {
+        p.innerHTML = `<div class="h">Synchronisation musicale <b>micro du contrôleur</b></div>${this._cloudOk() && this.caps.music && this.caps.music.length ? `<div class="h" style="margin-bottom:6px">Sensibilité <b class="sv">60</b></div><div class="sl"><input type="range" min="0" max="100" value="60" class="sens" style="--v:60%" aria-label="Sensibilité"></div><div class="sws" style="margin-top:14px">${this.caps.music.map((m) => `<button class="swb" data-a="mus" data-v="${m.id}"><ha-icon icon="mdi:music-note"></ha-icon>${esc(m.name)}</button>`).join('')}</div>` : this._cloudMsg()}`;
+      } else if (t === 'zones') {
+        p.innerHTML = `<div class="h">Couleur par zones <b>${this._nseg()} zones</b></div>${this._cloudOk() ? `<div class="note">Touchez les ampoules de l'aperçu pour sélectionner des zones, choisissez une couleur puis appliquez.</div>
+          <div class="row" style="margin-top:10px"><div class="nm">Couleur<small class="nsel">Aucune zone</small></div><input type="color" class="segc" value="#ff1a1a"></div>
+          <div class="chips"><button class="chip on" data-a="segapply">Appliquer</button><button class="chip" data-a="segall">Tout sélectionner</button><button class="chip ghost" data-a="segnone">Effacer</button></div>
+          <div class="h" style="margin-top:18px">Motifs</div><div class="sws">${[['Noël classique', '#ff1a1a,#19e63a,#ffc419'], ['Sucre d\'orge', '#ff1a1a,#ffffff'], ['Sapin doré', '#19e63a,#ffb000'], ['Hiver', '#ffffff,#3d9bff'], ['Arc-en-ciel', '#ff0000,#ff8000,#ffd000,#00c828,#3d7bff,#9a3dff'], ['Rose et or', '#ff4fa0,#ffb000']].map(([n, c]) => `<button class="swb" data-a="segpat" data-v="${c}" title="${n}"><span style="display:flex;gap:4px">${c.split(',').map((x) => `<i style="width:16px;height:16px;background:${x};--x:${x}"></i>`).join('')}</span>${n}</button>`).join('')}</div>` : this._cloudMsg()}`;
+      } else if (t === 'programme') {
+        const pg = H[PROG], now = new Date(), w0 = windowFor(now), rows = [['Semaine (lun. → ven.)', '16:30 → 00:00', 'Semaine'], ['Week-end (sam., dim.)', '08:00 → 01:00', 'Week-end'], ['Vacances (19/12 → 03/01)', '08:00 → 01:00', 'Vacances de Noël'], ['Réveillons (24 et 31/12)', '08:00 → 04:00', 'Réveillon']];
+        p.innerHTML = `<div class="row" style="border:0;padding-top:0"><div class="nm">Planning automatique<small>Du 6 décembre au 15 janvier, chaque année</small></div><button class="tg ${pg && pg.state === 'on' ? 'on' : ''}" data-a="prog" aria-label="Planning automatique"></button></div>
+          <table><tr><th>Jours</th><th>Horaire</th></tr>${rows.map(([a, b, k]) => `<tr class="${w0 && w0.kind === k ? 'now' : ''}"><td>${a}</td><td>${b}</td></tr>`).join('')}</table>
+          <div class="note" style="margin-top:12px">${w0 ? `Aujourd'hui (${w0.kind.toLowerCase()}) : <b>${hm(w0.s)} → ${hm(w0.e)}</b>.` : 'Hors période : le planning est en pause.'} Le planning allume le sapin sans changer sa scène. La minuterie (à gauche) reste prioritaire pour une extinction anticipée.</div>`;
+      } else if (t === 'appareil') {
+        const s = H[S], c = this.caps, n = this.catalog ? this.catalog.categories.reduce((x, k) => x + k.scenes.length, 0) : 0;
+        p.innerHTML = `<div class="kv">
           <span>Modèle</span><b>Govee Christmas String Lights 2 · H70C5 (30 m, RGBWIC)</b>
           <span>Emplacement</span><b>Sapin de la salle à manger</b>
           <span>Adresse IP</span><b>192.168.20.20 (VLAN IoT)</b>
-          <span>Contrôle local</span><b><span class="pill ${s && s.state !== 'unavailable' ? 'ok' : 'ko'}">${s && s.state !== 'unavailable' ? 'Connecté' : 'Injoignable'}</span></b>
-          <span>Cloud Govee</span><b><span class="pill ${this._cloudOk() ? 'ok' : 'ko'}">${this._cloudOk() ? 'Actif' : c && c.cloud === 'error' ? 'Erreur' : 'Non configuré'}</span></b>
-          <span>Scènes</span><b>${this.catalog ? this.catalog.categories.reduce((n, x) => n + x.scenes.length, 0) + ' · màj ' + esc(this.catalog.updated) : '—'}</b>
-          <span>Zones</span><b>${this._cloudOk() ? this._nseg() : '—'}</b></div>
-          <div class="tm" style="margin-top:12px"><button class="bt pri" data-a="refresh">Mettre à jour catalogue et capacités</button></div>
-          <div class="note" style="margin-top:12px"><b>Dans l'app Govee uniquement :</b> cartographie des ampoules (Shape Mapping, vidéo), effets DIY à créer, bot IA d'effets, DreamView (synchro avec d'autres appareils Govee), Matter, Alexa/Google, mises à jour du firmware. Les effets DIY créés dans l'app apparaissent ici une fois le cloud actif.</div>
-          ${this._cloudOk() && c.diy && c.diy.length ? `<div class="h" style="margin-top:12px">Mes effets DIY</div><div class="gr">${c.diy.map((d) => `<button class="ch" data-a="diy" data-v="${d.id}">🎨<br>${esc(d.name)}</button>`).join('')}</div>` : ''}`;
+          <span>Réseau local</span><b><span class="pill ${s && s.state !== 'unavailable' ? 'on' : 'ko'}">${s && s.state !== 'unavailable' ? 'Connecté' : 'Injoignable'}</span></b>
+          <span>Cloud Govee</span><b><span class="pill ${this._cloudOk() ? 'on' : 'ko'}">${this._cloudOk() ? 'Actif' : c && c.cloud === 'error' ? 'Erreur' : 'Non configuré'}</span></b>
+          <span>Scènes</span><b>${n ? n + ' · catalogue du ' + esc(this.catalog.updated) : '—'}</b></div>
+          <div style="margin-top:14px"><button class="btn" data-a="refresh">Mettre à jour le catalogue</button></div>
+          <div class="note" style="margin-top:14px"><b>Uniquement dans l'app Govee :</b> cartographie des ampoules, création d'effets DIY, DreamView, mises à jour du firmware. Une scène lancée depuis l'app n'est pas connue de Home Assistant : les lumières synchronisées prennent alors la seule couleur transmise par Govee.</div>
+          ${this._cloudOk() && c.diy && c.diy.length ? `<div class="h" style="margin-top:16px">Mes effets DIY</div><div class="sws">${c.diy.map((d) => `<button class="swb" data-a="diy" data-v="${d.id}"><ha-icon icon="mdi:auto-fix"></ha-icon>${esc(d.name)}</button>`).join('')}</div>` : ''}`;
       }
       this._upd();
     }
-    _renderScenes() {
+    _renderScenes(cats) {
       const r = this.shadowRoot, box = r.querySelector('.scn'); if (!box || !this.catalog) return;
-      const cats = [{ name: '⭐ Favoris', scenes: [] }].concat(this.catalog.categories);
       const all = this.catalog.categories.flatMap((c) => c.scenes);
-      cats[0].scenes = all.filter((s) => this._fav.includes(String(s.id)));
-      if (this.cat >= cats.length) this.cat = 1;
-      if (this.cat === 0 && !cats[0].scenes.length) this.cat = 1;
-      r.querySelector('.cats').innerHTML = cats.map((c, i) => `<button data-a="cat" data-v="${i}" class="${i === this.cat ? 'on' : ''}">${esc(c.name)} (${c.scenes.length})</button>`).join('');
-      const q = this.q.trim().toLowerCase(), list = q ? all.filter((s) => s.name.toLowerCase().includes(q)) : cats[this.cat].scenes;
-      const amb = ((this._h.states[AMB] || {}).state || '').replace('Scène : ', '');
-      box.innerHTML = list.map((s) => `<button class="ch ${amb === s.name ? 'on' : ''}" data-a="sc" data-v="${s.id}"><span class="fv ${this._fav.includes(String(s.id)) ? 'y' : ''}" title="Favori">★</span>${s.icon ? `<img loading="lazy" src="${esc(s.icon)}" alt="">` : '✨'}${esc(s.name)}</button>`).join('') || '<div class="note">Aucune scène.</div>';
+      const list = [{ name: 'Favoris', scenes: all.filter((s) => this._fav.includes(String(s.id))) }].concat(this.catalog.categories.map((c) => ({ name: this._catName(c), scenes: c.scenes })));
+      if (this.cat >= list.length) this.cat = 1;
+      if (cats !== false) r.querySelector('.cats').innerHTML = list.map((c, i) => `<button class="chip ${i === this.cat && !this.q ? 'on' : ''}" data-a="cat" data-v="${i}">${i === 0 ? '★ ' : ''}${esc(c.name)}<span>${c.scenes.length}</span></button>`).join('');
+      const q = this.q.trim().toLowerCase();
+      const items = q ? all.filter((s) => { const m = this._meta(s); return m.name.toLowerCase().includes(q) || s.name.toLowerCase().includes(q); }) : list[this.cat].scenes;
+      const cur = ((this._h.states[AMB] || {}).state || '').replace(/^Scène : /, '');
+      box.innerHTML = items.map((s) => { const m = this._meta(s), f = this._fav.includes(String(s.id));
+        return `<div class="tile ${cur === m.name ? 'on' : ''}" data-a="sc" data-v="${s.id}" role="button" tabindex="0" title="${esc(m.name)}"><span class="fv ${f ? 'y' : ''}" data-a="fav" data-v="${s.id}" role="button" aria-label="Favori"><ha-icon icon="${f ? 'mdi:star' : 'mdi:star-outline'}"></ha-icon></span><span class="im"><img data-id="${s.id}" src="${NEONC[s.id] || BLANK}" alt=""></span>${esc(m.name)}<span class="pl">${m.pal.slice(0, 4).map((c) => `<i style="background:#${c}"></i>`).join('')}</span></div>`; }).join('') || `<div class="note">${q ? 'Aucune scène ne correspond.' : 'Aucun favori : touchez l\'étoile d\'une scène pour l\'ajouter.'}</div>`;
+      box.querySelectorAll('img[data-id]').forEach((im) => { if (!NEONC[im.dataset.id]) neon(im.dataset.id).then((u) => { if (u) im.src = u; }); });
     }
     _paintSel() {
       const r = this.shadowRoot; r.querySelectorAll('.bl').forEach((b) => b.classList.toggle('pick', this.sel.has(this._segOf(+b.dataset.i))));
-      const n = r.querySelector('.nsel'); if (n) n.textContent = this.sel.size + ' zone' + (this.sel.size > 1 ? 's' : '') + ' choisie' + (this.sel.size > 1 ? 's' : '');
+      const n = r.querySelector('.nsel'); if (n) n.textContent = this.sel.size ? this.sel.size + ' zone' + (this.sel.size > 1 ? 's' : '') + ' sélectionnée' + (this.sel.size > 1 ? 's' : '') : 'Aucune zone';
     }
+    _pal() { const v = ((this._h.states[PALE] || {}).state || ''); return /^[0-9a-f]{6}(,[0-9a-f]{6})*$/i.test(v) ? v.split(',').map((x) => '#' + x) : null; }
     _paint() {
-      const r = this.shadowRoot, H = this._h.states, s = H[S], a = (s && s.attributes) || {}, amb = (H[AMB] || {}).state || '';
-      const on = H[L] && H[L].state === 'on', k = +a.kelvin || 0;
-      const base = k ? hex(k2rgb(k)) : hex([a.r ?? 255, a.g ?? 255, a.b ?? 255]);
-      const tw = r.querySelector('.tw'); tw.classList.toggle('on', !!on); tw.classList.toggle('off', !on); tw.classList.toggle('music', on && amb.startsWith('Musique'));
-      const multi = on && (amb.startsWith('Scène') || amb.startsWith('Musique') || amb.startsWith('DIY')), segm = on && (amb.startsWith('Motif') || amb === 'Couleurs par zones') && this._segCol;
-      const pal = multi ? palFor(amb) : null;
-      r.querySelectorAll('.bl').forEach((b, i) => { b.style.fill = segm ? (this._segCol[this._segOf(i)] || base) : pal ? pal[(i + (this._ph || 0)) % pal.length] : base; });
-      r.host.style.setProperty('--c', multi ? pal[0] : base);
-      if (multi && !this._anim) this._anim = setInterval(() => { this._ph = (this._ph || 0) + 1; this._paint(); }, 900);
-      if (!multi && this._anim) { clearInterval(this._anim); this._anim = null; }
-      r.querySelector('.tree').style.filter = on ? `brightness(${0.75 + (a.brightness || 0) / 400})` : 'none';
+      const r = this.shadowRoot, H = this._h.states, s = H[S], a = (s && s.attributes) || {}, l = H[L] || {}, la = l.attributes || {};
+      const on = l.state === 'on', k = +a.kelvin || 0;
+      const base = la.rgb_color ? hex(la.rgb_color) : k ? hex(k2rgb(k)) : hex([a.r ?? 255, a.g ?? 210, a.b ?? 140]);
+      const pal = on ? this._pal() : null, segm = on && this._segCol && /^(Motif|Couleurs par zones)/.test((H[AMB] || {}).state || '');
+      const tw = r.querySelector('.tw'); tw.classList.toggle('on', on); tw.classList.toggle('off', !on); r.host.style.setProperty('--c', pal && pal.length ? pal[0] : base);
+      r.querySelectorAll('.bl').forEach((b, i) => { b.style.fill = !on ? '' : segm ? (this._segCol[this._segOf(i)] || base) : pal && pal.length > 1 ? pal[(i + (this._ph || 0)) % pal.length] : base; });
+      if (pal && pal.length > 1 && on && !this._anim) this._anim = setInterval(() => { this._ph = (this._ph || 0) + 1; this._paint(); }, 1100);
+      if ((!pal || pal.length < 2 || !on) && this._anim) { clearInterval(this._anim); this._anim = null; }
+      r.querySelector('.tree').style.filter = on ? `brightness(${0.8 + (la.brightness || 0) / 900})` : 'saturate(.6) brightness(.75)';
     }
     _upd() {
       const r = this.shadowRoot, H = this._h.states, l = H[L], s = H[S]; if (!r) return;
-      const on = l && l.state === 'on', av = l && l.state !== 'unavailable', a = (s && s.attributes) || {}, k = +a.kelvin || 0;
-      const amb = (H[AMB] || {}).state || '';
-      r.querySelector('.bulb').classList.toggle('off', !on);
-      r.querySelector('.stt').textContent = !av ? 'Injoignable' : on ? 'Allumée' : 'Éteinte';
-      r.querySelector('.stm').textContent = on ? (amb && amb !== 'unknown' ? amb : k ? `Blanc ${k} K` : 'Couleur') + ` · ${a.brightness || 0} %` : (H[TMR] && H[TMR].state === 'active' ? '' : '');
-      r.querySelector('.ambl').textContent = on ? (amb && amb !== 'unknown' ? amb : '') : 'éteint';
+      const on = !!l && l.state === 'on', av = !!l && l.state !== 'unavailable', la = (l && l.attributes) || {};
+      const amb = (H[AMB] || {}).state || '', pct = Math.round((la.brightness || 0) / 2.55);
+      r.querySelector('.pwr').classList.toggle('on', on);
+      const st = r.querySelector('.st'); st.className = 'pill st ' + (!av ? 'ko' : on ? 'on' : ''); st.textContent = !av ? 'Injoignable' : on ? 'Allumé · ' + pct + ' %' : 'Éteint';
+      r.querySelector('.amb').textContent = on && amb && amb !== 'unknown' ? amb : '';
       const br = r.querySelector('.br');
-      if (!this._hold || Date.now() - this._hold > 4000) { br.value = a.brightness || 1; r.querySelector('.bv').textContent = (a.brightness || 0) + ' %'; }
-      r.querySelectorAll('[data-a="col"]').forEach((b) => b.classList.toggle('on', on && !k && amb === COLORS[+b.dataset.v][0]));
-      r.querySelectorAll('[data-a="wh"]').forEach((b) => b.classList.toggle('on', on && amb === WHITES[+b.dataset.v][0]));
-      const tm = H[TMR], tmi = r.querySelector('.tmi'); if (tmi) tmi.textContent = tm && tm.state === 'active' ? 'extinction à ' + new Date(tm.attributes.finishes_at).toLocaleTimeString('fr-BE', { hour: '2-digit', minute: '2-digit' }) : '';
-      const now = new Date(), y = now.getFullYear(), t0 = new Date(y, now.getMonth(), now.getDate());
-      const days = (d) => Math.max(0, Math.round((d - t0) / 86400e3));
-      const nx = (m, d) => { let x = new Date(y, m, d); if (x < t0) x = new Date(y + 1, m, d); return x; };
-      r.querySelector('.d24').textContent = days(nx(11, 24)) || '🎅';
-      r.querySelector('.d25').textContent = days(nx(11, 25)) || '🎁';
-      r.querySelector('.d1').textContent = days(nx(0, 1)) || '🥂';
+      if (!this._hold || Date.now() - this._hold > 4000) { br.value = pct || 1; br.style.setProperty('--v', (pct || 1) + '%'); r.querySelector('.bv').textContent = pct + ' %'; }
+      const tm = H[TMR], tmi = r.querySelector('.tmi'); tmi.textContent = tm && tm.state === 'active' ? 'extinction à ' + hm(new Date(tm.attributes.finishes_at)) : '';
+      const now = new Date(), w0 = windowFor(now), y = new Date(now); y.setDate(y.getDate() - 1); const wy = windowFor(y);
+      const act = [wy, w0].find((w) => w && now >= w.s && now < w.e), pg = H[PROG] && H[PROG].state === 'on';
+      r.querySelector('.pl1').textContent = !pg ? 'Planning désactivé' : act ? 'Planning : allumé jusqu\'à' : w0 && now < w0.s ? 'Planning : allumage à' : H[SAISON] && H[SAISON].state === 'on' ? 'Planning : terminé pour aujourd\'hui' : 'Hors période de Noël';
+      r.querySelector('.pl2').textContent = pg && act ? hm(act.e) : pg && w0 && now < w0.s ? hm(w0.s) : '';
+      const hg = H[HARM]; r.querySelector('.hg').classList.toggle('on', !!hg && hg.state === 'on'); r.querySelector('.sync').style.opacity = hg ? '' : '.5';
+      r.querySelectorAll('.sync .row').forEach((row) => { const e = H[row.dataset.e], o = e && e.state === 'on', c = e && e.attributes.rgb_color;
+        row.querySelector('small').textContent = !e ? 'Indisponible' : o ? 'Allumé' + (e.attributes.brightness ? ' · ' + Math.round(e.attributes.brightness / 2.55) + ' %' : '') : 'Éteint';
+        row.querySelector('.sw').style.background = o && c ? hex(c) : ''; row.querySelector('.sw').style.boxShadow = o && c ? `0 0 12px -2px ${hex(c)}` : ''; });
+      r.querySelectorAll('[data-a="col"]').forEach((b) => b.classList.toggle('on', on && amb === 'Couleur : ' + COLORS[+b.dataset.v][0]));
+      r.querySelectorAll('[data-a="wh"]').forEach((b) => b.classList.toggle('on', on && amb === 'Blanc : ' + WHITES[+b.dataset.v][0]));
+      const cur = amb.replace(/^Scène : /, ''); r.querySelectorAll('.tile').forEach((t) => t.classList.toggle('on', t.title === cur));
       this._paint();
     }
   }
-  if (!customElements.get('noel-card')) customElements.define('noel-card', NoelCard);
-  window.customCards = window.customCards || []; window.customCards.push({ type: 'noel-card', name: 'Noël', description: 'Sapin de Noël et guirlande Govee H70C5' });
+  if (!customElements.get(TAG)) customElements.define(TAG, NoelCard);
+  window.customCards = window.customCards || []; window.customCards.push({ type: TAG, name: 'Noël', description: 'Sapin de Noël et guirlande Govee H70C5' });
 })();

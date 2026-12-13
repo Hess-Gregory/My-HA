@@ -30,9 +30,18 @@
           ],
           "cards": [
             {
-              "type": "custom:noel-card",
-              "version": "2.1.0",
-              "date": "06/12/2026"
+              "type": "vertical-stack",
+              "cards": [
+                {
+                  "type": "custom:noel-card",
+                  "version": "3.0.0",
+                  "date": "13/12/2026"
+                },
+                {
+                  "type": "markdown",
+                  "content": "<!-- versioning-footer -->\n<div style=\"text-align:center;font-size:0.72em;opacity:0.55;line-height:1.7;margin-top:10px;padding-top:8px;border-top:1px solid var(--divider-color);\">\n🔧 <b>maison_noel</b> &middot; v{{ state_attr('sensor.versions_config_ha', '.storage/lovelace.maison_noel').version if state_attr('sensor.versions_config_ha', '.storage/lovelace.maison_noel') else '0.0.0' }} &middot; {{ as_timestamp(state_attr('sensor.versions_config_ha', '.storage/lovelace.maison_noel').last_update) | timestamp_custom('%d/%m/%Y a %H:%M') if state_attr('sensor.versions_config_ha', '.storage/lovelace.maison_noel') else 'non versionne' }}<br>\n📦 <b>noel</b> &middot; v{{ state_attr('sensor.versions_config_ha', 'packages/noel.yaml').version if state_attr('sensor.versions_config_ha', 'packages/noel.yaml') else '0.0.0' }} &middot; {{ as_timestamp(state_attr('sensor.versions_config_ha', 'packages/noel.yaml').last_update) | timestamp_custom('%d/%m/%Y a %H:%M') if state_attr('sensor.versions_config_ha', 'packages/noel.yaml') else 'non versionne' }}<br>\n📦 <b>guirlande_govee</b> &middot; v{{ state_attr('sensor.versions_config_ha', 'packages/guirlande_govee.yaml').version if state_attr('sensor.versions_config_ha', 'packages/guirlande_govee.yaml') else '0.0.0' }} &middot; {{ as_timestamp(state_attr('sensor.versions_config_ha', 'packages/guirlande_govee.yaml').last_update) | timestamp_custom('%d/%m/%Y a %H:%M') if state_attr('sensor.versions_config_ha', 'packages/guirlande_govee.yaml') else 'non versionne' }}<br>\n📦 <b>noel-card</b> &middot; v{{ state_attr('sensor.versions_config_ha', 'www/plan3d/noel-card.js').version if state_attr('sensor.versions_config_ha', 'www/plan3d/noel-card.js') else '0.0.0' }} &middot; {{ as_timestamp(state_attr('sensor.versions_config_ha', 'www/plan3d/noel-card.js').last_update) | timestamp_custom('%d/%m/%Y a %H:%M') if state_attr('sensor.versions_config_ha', 'www/plan3d/noel-card.js') else 'non versionne' }}<br>\nConçu et maintenu par <b>Gregory</b> via Claude AI\n</div>"
+                }
+              ]
             }
           ]
         }
