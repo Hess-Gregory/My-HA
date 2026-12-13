@@ -1,4 +1,4 @@
-# [AUTO-VERSION] v0.3.0 | 13/12/2026 13:47 | planning saisonnier du sapin (6/12-15/01, semaine/week-end/vacances/reveillons) et vitrine, panneau mural, sono aux couleurs du sapin
+# [AUTO-VERSION] v0.4.0 | 13/12/2026 14:33 | lumieres synchronisees sur la couleur dominante de la scene Govee (input_text.noel_palette, input_boolean.noel_harmonie), palette effacee si reglage depuis l app Govee
 # =====================================================================
 #  Noël – sapin de la salle à manger (guirlande Govee H70C5)
 #  v2.0.0 · 06/12/2026 · Doc : noel.md · Dashboard : maison-noel (noel-card.js)

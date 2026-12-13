@@ -315,9 +315,9 @@
     "version": "0.1.1"
   },
   "packages/noel.yaml": {
-    "last_change": "planning saisonnier du sapin (6/12-15/01, semaine/week-end/vacances/reveillons) et vitrine, panneau mural, sono aux couleurs du sapin",
-    "last_update": "2026-12-13T13:47:03.335418+01:00",
-    "version": "0.3.0"
+    "last_change": "lumieres synchronisees sur la couleur dominante de la scene Govee (input_text.noel_palette, input_boolean.noel_harmonie), palette effacee si reglage depuis l app Govee",
+    "last_update": "2026-12-13T14:33:13.547282+01:00",
+    "version": "0.4.0"
   },
   "packages/pollution_journal.yaml": {
     "last_change": "journal imprimable genere sur Home Assistant, conseils et risques par polluant et par niveau",
