@@ -105,9 +105,9 @@
     "version": "0.6.0"
   },
   ".storage/lovelace.maison_noel": {
-    "last_change": "dashboard Noel v3.0.0 en production (refonte integrale design Accueil, scenes Govee en francais, sapin realiste, lumieres synchronisees, footer versioning), vue de test retiree",
+    "last_change": "refonte integrale v3.0.0 (design Accueil)",
     "last_update": "2026-12-13T14:41:33.789086+01:00",
-    "version": "1.0.0"
+    "version": "3.0.0"
   },
   ".storage/lovelace.maison_pollution": {
     "last_change": "la redirection Matteo ne se declenche plus en mode edition",
@@ -485,9 +485,9 @@
     "version": "0.0.3"
   },
   "www/plan3d/noel-card.js": {
-    "last_change": "dashboard Noel v3.0.0 en production (refonte integrale design Accueil, scenes Govee en francais, sapin realiste, lumieres synchronisees, footer versioning), vue de test retiree",
+    "last_change": "refonte integrale v3.0.0 (design Accueil)",
     "last_update": "2026-12-13T14:41:33.789086+01:00",
-    "version": "1.0.0"
+    "version": "3.0.0"
   },
   "www/plan3d/raccourcis-card.js": {
     "last_change": "presences dans leur carte (bonsoir retire, arc solaire masque si manque de place)",
