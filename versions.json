@@ -75,9 +75,9 @@
     "version": "0.18.3"
   },
   ".storage/lovelace.maison_accueil": {
-    "last_change": "boutons Sieste, Tout eteindre, Cinema, Diner supprimes ; boutons Douche et Fin douche ajoutes",
-    "last_update": "2026-12-13T13:47:05.862630+01:00",
-    "version": "2.19.0"
+    "last_change": "dock des actions en pleine largeur (colonnes egales selon le nombre de boutons)",
+    "last_update": "2026-12-13T14:33:12.591822+01:00",
+    "version": "2.19.1"
   },
   ".storage/lovelace.maison_camionnette": {
     "last_change": "nouvelle photo profil detouree, 0 % hors ligne masque",
@@ -455,9 +455,9 @@
     "version": "0.8.2"
   },
   "www/plan3d/home-hub-card.js": {
-    "last_change": "boutons Sieste, Tout eteindre, Cinema, Diner supprimes ; boutons Douche et Fin douche ajoutes",
-    "last_update": "2026-12-13T13:47:05.862630+01:00",
-    "version": "2.12.0"
+    "last_change": "dock des actions en pleine largeur (colonnes egales selon le nombre de boutons)",
+    "last_update": "2026-12-13T14:33:12.591822+01:00",
+    "version": "2.12.1"
   },
   "www/plan3d/jp-decompte.js": {
     "last_change": "mode nuit + annonces alarme, je pars popup et decompte vocal, cameras plan 3D, popup interphone Accueil, liens Accueil, raccourcis",
