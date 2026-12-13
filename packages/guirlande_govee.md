@@ -16,3 +16,4 @@ La guirlande est sur le Wi-Fi IoT (VLAN 192.168.20.x, IP **192.168.20.20**, MAC 
 - Ajout de `shell_command` : un redémarrage de HA est nécessaire une fois.
 
 - 12/12/2026 : `command_timeout` du capteur d'état passé de 10 à 20 s : quand la guirlande est débranchée, la lecture d'état dépassait 10 s et remplissait le journal (« Timeout for command », « Empty reply »).
+- 2.2.1 (13/12/2026) : les scènes sont lancées par le cloud Govee (lightScene, cache id/paramId dans www/plan3d/govee_h70c5_cloudscenes.json) ; l envoi local ptReal était ignoré par la guirlande. Repli en local si le cloud est indisponible.

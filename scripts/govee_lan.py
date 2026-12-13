@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Pilotage d'un appareil Govee (guirlande H70C5) — v2.1.0 · 06/12/2026
 LOCAL (LAN API, UDP, sans cloud) :
-  status | on | off | brightness N | rgb R G B | kelvin K | scene SCENE_ID | catalog
+  status | on | off | brightness N | rgb R G B | kelvin K | catalog
+  scene SCENE_ID : par le cloud (clé présente), sinon en local (13/12/2026)
 CLOUD (API officielle Govee, clé dans secrets.yaml « govee_api_key ») :
   caps | music MODE_ID SENSIBILITE | seg RGBINT SEG,SEG,.. | segbr N SEG,SEG,.. | diy DIY_ID
 Les fichiers publics générés (sans aucun secret) sont dans /config/www/plan3d/ :
@@ -118,6 +119,24 @@ def api(path, payload=None, method="POST"):
 def control(ctype, inst, value):
     return api("/device/control", {"sku": SKU, "device": DEVICE, "capability": {"type": ctype, "instance": inst, "value": value}})
 
+def cloud_scene(sid):
+    """Lance une scène par l'API cloud officielle (fiable sur la H70C5 ; l'envoi local ptReal est ignoré par l'appareil).
+    Les couples id/paramId sont mis en cache dans govee_h70c5_cloudscenes.json (sans secret)."""
+    path = WWW + "govee_h70c5_cloudscenes.json"
+    try:
+        m = json.load(open(path))
+    except Exception:
+        m = {}
+    if str(sid) not in m:
+        r = api("/device/scenes", {"sku": SKU, "device": DEVICE})
+        opts = (r.get("payload", {}).get("capabilities") or [{}])[0].get("parameters", {}).get("options", [])
+        m = {str(o["value"]["id"]): o["value"] for o in opts if isinstance(o.get("value"), dict) and "id" in o["value"]}
+        json.dump(m, open(path, "w"))
+    v = m.get(str(sid))
+    if not v:
+        raise RuntimeError("scène absente du catalogue cloud")
+    control("devices.capabilities.dynamic_scene", "lightScene", v)
+
 def caps():
     out = {"updated": time.strftime("%d/%m/%Y %H:%M"), "cloud": "ok"}
     try:
@@ -167,7 +186,11 @@ def main(ip, cmd, args):
     elif cmd == "kelvin":
         send(ip, "colorwc", {"color": {"r": 0, "g": 0, "b": 0}, "colorTemInKelvin": max(2000, min(9000, int(float(args[0]))))})
     elif cmd == "scene":
-        play_scene(ip, args[0])
+        try:
+            cloud_scene(args[0])
+        except Exception as e:
+            sys.stderr.write("cloud indisponible (%s), envoi local\n" % e)
+            play_scene(ip, args[0])
     elif cmd == "catalog":
         catalog()
     elif cmd == "caps":
