@@ -315,9 +315,9 @@
     "version": "0.1.1"
   },
   "packages/noel.yaml": {
-    "last_change": "dashboard Noël v2.0.0 — sapin dessiné, 163 scènes Govee en local, blancs, zones/musique/DIY (cloud), programme, minuterie",
-    "last_update": "2026-12-06T17:05:37.701376+01:00",
-    "version": "0.2.0"
+    "last_change": "planning saisonnier du sapin (6/12-15/01, semaine/week-end/vacances/reveillons) et vitrine, panneau mural, sono aux couleurs du sapin",
+    "last_update": "2026-12-13T13:47:03.335418+01:00",
+    "version": "0.3.0"
   },
   "packages/pollution_journal.yaml": {
     "last_change": "journal imprimable genere sur Home Assistant, conseils et risques par polluant et par niveau",
