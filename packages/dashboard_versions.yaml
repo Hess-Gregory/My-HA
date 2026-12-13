@@ -1,4 +1,4 @@
-# [AUTO-VERSION] v0.5.0 | 07/10/2026 08:51 | suivi des dashboards maison_accueil et ma_maison
+# [AUTO-VERSION] v0.6.0 | 13/12/2026 14:41 | suivi du dashboard Noel (maison_noel, noel.yaml, guirlande_govee.yaml, noel-card.js) dans le capteur et le footer
 # packages/dashboard_versions.yaml — Documentation
 #
 # ## Rôle du fichier
