@@ -6,7 +6,7 @@ const ROOMS = [['Pièce de vie', 'piece_de_vie_sonoff_a480146b56', 'climate.livi
   ['Chambre enfants', 'chambre_enfants_sonoff_a480146b58', 'climate.chambre_enfants', 'chambre_enfants', 'chambre-enfants'], ['Chambre parents', 'chambre_adulte_sonoff_a480146b5b', 'climate.chambre_adulte', 'chambre_adulte', 'chambre-parents'],
   ['Salle de bain', 'salle_de_bain_sonoff_a480146b5d', 'climate.salle_de_bain', 'salle_de_bain', 'salle-de-bain']];
 const ACTIONS = [['bonne_nuit', '🌙', 'Bonne nuit', 'Éteint tout', 'POPUP'], ['je_pars', '🚪', 'Je pars', 'Alarme + éco', 'CODE'], ['annuler_scenario', '↩️', 'Annuler', 'Je pars / Bonne nuit', null],
-  ['sieste_calme', '🤫', 'Sieste / Calme', 'Coupe le coin DJ', null], ['tout_eteindre', '⚫', 'Tout éteindre', 'Toutes les lumières', 'Éteindre toutes les lumières ?']];
+  ['chauffage_sdb_douche_boost', '🚿', 'Douche', 'SdB à 23,5 °C', null], ['chauffage_sdb_retour_planning', '🛁', 'Fin douche', 'SdB mode normal', null]];
 const PEOPLE = [['person.greg', 'Greg'], ['person.sandrine', 'Sandrine'], ['person.matteo', 'Matteo']];
 const ALARM = 'alarm_control_panel.buanderie_local_tech_centrale_alarme_ajax_maison';
 const MP_CAL = 'calendar.matteo', MP_PATH = '/dashboard-calendrier/matteo-trajets';
@@ -105,7 +105,6 @@ class HomeHubCard extends HTMLElement {
     const amb = this.$('.dock'); ACTIONS.forEach(([sc, ic, n, sub, conf]) => { const b = document.createElement('button'); b.innerHTML = `<i>${ic}</i>${n}<small>${sub}</small>`;
       b.onclick = () => { if (conf === 'POPUP') return this._confirmPop(sc, ic, n); if (conf === 'CODE') return this._codePad(sc, ic, n); if (conf && !b.classList.contains('arm')) { amb.querySelectorAll('.arm').forEach((x) => { x.classList.remove('arm'); x.querySelector('small').textContent = x._sub; }); b.classList.add('arm'); b.querySelector('small').textContent = 'Retouchez pour confirmer'; b.title = conf; clearTimeout(b._t); b._t = setTimeout(() => { b.classList.remove('arm'); b.querySelector('small').textContent = sub; }, 4000); return; }
         b.classList.remove('arm'); b.querySelector('small').textContent = sub; this._h.callService('script', 'turn_on', { entity_id: 'script.' + sc }); this._toast(`${ic} ${n} lancé`); }; b._sub = sub; amb.appendChild(b); });
-    for (const [a, ic, n, sub] of [['cine', '🎬', 'Cinéma', 'Ambiance TV'], ['diner', '🍽️', 'Dîner', 'Table + cuisine']]) { const b = document.createElement('button'); b.innerHTML = `<i>${ic}</i>${n}<small>${sub}</small>`; b._sub = sub; b.onclick = () => { if (this.plan && this.plan._ambiance) this.plan._ambiance(a); this._toast(`${ic} ${n}`); }; amb.appendChild(b); }
     { const b = document.createElement('button'); b.className = 'sim'; b.innerHTML = '<i>🎭</i>Simulation<small>présence</small>'; b.onclick = () => this._h.callService('input_boolean', 'toggle', { entity_id: 'input_boolean.simulation_presence' }); amb.appendChild(b); this._sim = b; }
     this.$('.alarm').onclick = () => this._more(ALARM);
     this.$('.media').onclick = () => this._remote(); this.$('.ppl').onclick = () => this._go('/maison-localisation'); this.$('.wnow').parentNode.onclick = () => this._go('/meteo-belgique'); this.$('.en').parentNode.onclick = () => this._go('/maison-energie'); this.$('.ppl').style.cursor = this.$('.wnow').parentNode.style.cursor = this.$('.en').parentNode.style.cursor = 'pointer';
