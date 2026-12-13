@@ -65,9 +65,9 @@
     "version": "1.12.0"
   },
   ".storage/lovelace.dashboard_test": {
-    "last_change": "dashboard Noël v2.0.0 — sapin dessiné, 163 scènes Govee en local, blancs, zones/musique/DIY (cloud), programme, minuterie",
-    "last_update": "2026-12-06T17:05:37.701376+01:00",
-    "version": "0.14.0"
+    "last_change": "vue V3 Noel, refonte du dashboard sapin (design Accueil, scenes en francais avec icones neon et palettes, sapin realiste) a valider",
+    "last_update": "2026-12-13T14:33:14.836632+01:00",
+    "version": "0.15.0"
   },
   ".storage/lovelace.ma_maison": {
     "last_change": "plus de fausses sonneries (compteur d appels ignore, incoming_call reel uniquement)",
@@ -483,6 +483,11 @@
     "last_change": "Papillon renommee, plan 3D et dashboards securite pointent la vraie camera chambre enfants",
     "last_update": "2026-12-12T00:59:38.780382+01:00",
     "version": "0.0.3"
+  },
+  "www/plan3d/noel-card-v3.js": {
+    "last_change": "vue V3 Noel, refonte du dashboard sapin (design Accueil, scenes en francais avec icones neon et palettes, sapin realiste) a valider",
+    "last_update": "2026-12-13T14:33:14.836632+01:00",
+    "version": "0.1.0"
   },
   "www/plan3d/noel-card.js": {
     "last_change": "dashboard Camionette S30 v1.0.0 + intégration BLUETTI; fix(noel): cloud Govee v2.1.0",
