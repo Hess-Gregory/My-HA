@@ -195,9 +195,9 @@
     "version": "0.1.0"
   },
   "packages/chauffage.yaml": {
-    "last_change": "préchauffage intelligent (objectif atteint à l heure), relance de la courbe chaudière selon la demande",
-    "last_update": "2026-10-29T22:46:07.134378+01:00",
-    "version": "0.5.0"
+    "last_change": "chambre enfants Nuit 23 C, scripts SdB Douche 23,5 C et Fin douche (retour au mode horaire)",
+    "last_update": "2026-12-13T13:47:05.006483+01:00",
+    "version": "0.6.0"
   },
   "packages/chauffage_manuel.yaml": {
     "last_change": "manuel valide auto apres 5 s ; retour imminent ne remonte le salon que depuis Eco/Nuit/Hors-gel",

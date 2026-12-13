@@ -1,4 +1,4 @@
-# [AUTO-VERSION] v0.5.0 | 29/10/2026 22:46 | préchauffage intelligent (objectif atteint à l heure), relance de la courbe chaudière selon la demande
+# [AUTO-VERSION] v0.6.0 | 13/12/2026 13:47 | chambre enfants Nuit 23 C, scripts SdB Douche 23,5 C et Fin douche (retour au mode horaire)
 # ============================================================================
 # PACKAGE "CHAUFFAGE" — Appartement 90m² (2 chambres, SdB, couloir, séjour)
 # ----------------------------------------------------------------------------
