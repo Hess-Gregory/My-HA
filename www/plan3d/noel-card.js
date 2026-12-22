@@ -1,4 +1,4 @@
-/* noel-card.js — maison_noel v3.0.0 · 13/12/2026
+/* noel-card.js — maison_noel v3.1.0 · 22/12/2026 (v3.1.0 : l'aperçu du sapin reproduit les couleurs ET l'effet de la scène en cours : flux, vague, respiration, scintillement, flamme, fête)
    Sapin de la salle à manger — guirlande Govee H70C5 (30 m, RGBWIC).
    Refonte complète : interface sobre alignée sur le dashboard Accueil (verre violet / or),
    scènes Govee en français avec palette de couleurs, lumières synchronisées
@@ -170,6 +170,7 @@ const TAG = /noel-card-v3\.js/.test(import.meta.url) ? 'noel-card-v3' : 'noel-ca
   .on .bl{animation:tw 2.4s ease-in-out infinite alternate}@keyframes tw{from{opacity:.6}to{opacity:1}}
   .off .star{opacity:.3}.off .halo{display:none}
   .seg .bl{cursor:pointer}.bl.pick{stroke:#fff;stroke-width:2.4}
+  .fx .bl{animation:none!important;transition:fill .15s linear,opacity .15s linear}
   @media (prefers-reduced-motion:reduce){.bl,.halo{animation:none!important}}
   .plan{width:100%;display:flex;justify-content:space-between;gap:8px;margin-top:6px;padding-top:10px;border-top:1px solid var(--b2);font-size:12.5px;color:var(--m)}
   .plan b{color:var(--t);font-weight:600}
@@ -384,16 +385,54 @@ const TAG = /noel-card-v3\.js/.test(import.meta.url) ? 'noel-card-v3' : 'noel-ca
       const n = r.querySelector('.nsel'); if (n) n.textContent = this.sel.size ? this.sel.size + ' zone' + (this.sel.size > 1 ? 's' : '') + ' sélectionnée' + (this.sel.size > 1 ? 's' : '') : 'Aucune zone';
     }
     _pal() { const v = ((this._h.states[PALE] || {}).state || ''); return /^[0-9a-f]{6}(,[0-9a-f]{6})*$/i.test(v) ? v.split(',').map((x) => '#' + x) : null; }
+    // 22/12/2026 v3.1.0 : l'aperçu reproduit l'effet de la scène en cours (couleurs + type d'animation)
+    _fxMode(amb) {
+      if (/^Musique/.test(amb)) return 'fete';
+      if (/^DIY/.test(amb)) return 'flux';
+      if (!/^Scène : /.test(amb)) return 'fixe';
+      const fr = amb.slice(8); let en = '', cat = '';
+      if (this.catalog) for (const c of this.catalog.categories) for (const x of c.scenes) if (this._meta(x).name === fr) { en = x.name; cat = c.name; }
+      const t = (fr + ' ' + en).toLowerCase();
+      if (/feu|flamme|bougie|chandel|fire|candle|flame|lave|lava/.test(t)) return 'flamme';
+      if (/étoil|etoil|neige|flocon|scintill|paillet|artifice|star|snow|twinkl|glitter|firework|spark|météor|meteor|luciole|firefl/.test(t)) return 'scint';
+      if (/océan|ocean|aurore|aurora|vague|wave|mer |sea|rivière|river|cascade|water|eau|arc-en-ciel|rainbow/.test(t)) return 'vague';
+      if (/disco|fête|fete|party|dance|danse|club|flash|strob|rave|dj/.test(t)) return 'fete';
+      if (/respir|breath|sommeil|sleep|médit|medit|yoga|doux|soft|calme|calm|relax|romant/.test(t) || cat === 'Relaxation' || cat === 'Emotion') return 'respi';
+      return 'flux';
+    }
+    _bl() { if (!this._bls) this._bls = [...this.shadowRoot.querySelectorAll('.bl')].map((b) => ({ b, i: +b.dataset.i, y: +b.getAttribute('cy'), k: b.classList.contains('back') ? 0.45 : 1, ph: Math.random() * 6.28, w: 0.6 + Math.random() * 1.8 })); return this._bls; }
+    _tick() {
+      if (!this.isConnected) { clearInterval(this._anim); this._anim = null; return; }
+      if (document.hidden || !this._fx) return;
+      const f = this._fx, t = performance.now() / 1000, C = f.cols, n = C.length;
+      const mix = (p) => { p = ((p % n) + n) % n; const z = Math.floor(p), a = C[z], b = C[(z + 1) % n], u = p - z; return a.map((v, j) => Math.round(v + (b[j] - v) * u)); };
+      for (const q of this._bl()) {
+        let c, o = 1;
+        switch (f.mode) {
+          case 'flux': c = mix(q.i / 9 - t * 0.9); break;
+          case 'vague': c = mix(q.y / 70 - t * 0.6); o = 0.7 + 0.3 * Math.sin(q.y / 25 - t * 2.2); break;
+          case 'respi': c = mix(q.i / 14 + t * 0.08); o = 0.25 + 0.75 * Math.pow(Math.sin(t * Math.PI / 4), 2); break;
+          case 'scint': c = C[q.i % n]; o = 0.25 + 0.75 * Math.pow(Math.max(0, Math.sin(t * q.w * 2 + q.ph)), 6); if (o > 0.9) c = c.map((v) => Math.round(v + (255 - v) * 0.6)); break;
+          case 'flamme': c = mix(q.i / 5 + Math.sin(t * 0.7 + q.ph)); o = 0.55 + 0.45 * Math.abs(Math.sin(t * q.w * 5 + q.ph) * Math.sin(t * 3.1 + q.ph * 2)); break;
+          case 'fete': { const st = Math.floor(t * 3); c = C[(q.i + st) % n]; o = (st + q.i) % 3 ? 1 : 0.35; break; }
+          default: c = C[q.i % n];
+        }
+        q.b.style.fill = `rgb(${c[0]},${c[1]},${c[2]})`; q.b.style.opacity = (q.k * o).toFixed(2);
+      }
+    }
     _paint() {
       const r = this.shadowRoot, H = this._h.states, s = H[S], a = (s && s.attributes) || {}, l = H[L] || {}, la = l.attributes || {};
-      const on = l.state === 'on', k = +a.kelvin || 0;
+      const on = l.state === 'on', k = +a.kelvin || 0, amb = (H[AMB] || {}).state || '';
       const base = la.rgb_color ? hex(la.rgb_color) : k ? hex(k2rgb(k)) : hex([a.r ?? 255, a.g ?? 210, a.b ?? 140]);
-      const pal = on ? this._pal() : null, segm = on && this._segCol && /^(Motif|Couleurs par zones)/.test((H[AMB] || {}).state || '');
+      const pal = on ? this._pal() : null, segm = on && this._segCol && /^(Motif|Couleurs par zones)/.test(amb);
       const tw = r.querySelector('.tw'); tw.classList.toggle('on', on); tw.classList.toggle('off', !on); r.host.style.setProperty('--c', pal && pal.length ? pal[0] : base);
-      r.querySelectorAll('.bl').forEach((b, i) => { b.style.fill = !on ? '' : segm ? (this._segCol[this._segOf(i)] || base) : pal && pal.length > 1 ? pal[(i + (this._ph || 0)) % pal.length] : base; });
-      if (pal && pal.length > 1 && on && !this._anim) this._anim = setInterval(() => { this._ph = (this._ph || 0) + 1; this._paint(); }, 1100);
-      if ((!pal || pal.length < 2 || !on) && this._anim) { clearInterval(this._anim); this._anim = null; }
       r.querySelector('.tree').style.filter = on ? `brightness(${0.8 + (la.brightness || 0) / 900})` : 'saturate(.6) brightness(.75)';
+      const mode = !on || segm ? 'fixe' : this._fxMode(amb), cols = (pal && pal.length ? pal : [base]).map(toRgb);
+      this._fx = { mode, cols }; const anim = on && mode !== 'fixe'; tw.classList.toggle('fx', anim);
+      if (anim && !this._anim) this._anim = setInterval(() => this._tick(), 150);
+      if (!anim && this._anim) { clearInterval(this._anim); this._anim = null; }
+      if (anim) return this._tick();
+      r.querySelectorAll('.bl').forEach((b) => { const i = +b.dataset.i; b.style.opacity = ''; b.style.fill = !on ? '' : segm ? (this._segCol[this._segOf(i)] || base) : pal && pal.length > 1 ? pal[i % pal.length] : base; });
     }
     _upd() {
       const r = this.shadowRoot, H = this._h.states, l = H[L], s = H[S]; if (!r) return;

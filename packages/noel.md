@@ -54,3 +54,5 @@ Automatisation `noel_hue_suivent_sapin`, active seulement pendant la période : 
 - 1.0.0 (06/12/2026) : première version.
 - 2.1.0 (06/12/2026) : cloud Govee — la carte détecte seule la clé ajoutée dans secrets.yaml, les erreurs du cloud (clé refusée, quota, réseau) s'affichent à l'écran ; le script vérifie le code de réponse Govee.
 - 2.0.0 (06/12/2026) : refonte complète (sapin dessiné, scènes, musique, zones, minuterie, infos).
+
+- **22/12/2026 – noel-card v3.1.0** : l'aperçu du sapin du dashboard s'anime comme le vrai : couleurs de la palette de la scène (`input_text.noel_palette`) + effet déduit du nom/catégorie de la scène Govee — *flux* (couleurs qui défilent le long de la guirlande, par défaut), *vague* (océan, aurore, arc-en-ciel), *respiration* (relaxation, émotion, doux), *scintillement* (étoiles, neige, feux d'artifice), *flamme* (feu, bougie), *fête* (disco, party, mode musique). Couleur/blanc fixe et zones restent statiques. Animation ~7 images/s, en pause quand l'écran est masqué.
