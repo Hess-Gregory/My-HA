@@ -297,3 +297,5 @@ HACS a été retiré (remplacé par le Marketplace intégré à Home Assistant).
 ### 12/12/2026 — nettoyage du journal
 - **Guirlande Govee** : délai du capteur d'état porté à 20 s (`packages/guirlande_govee.yaml`), plus d'erreur « Timeout » quand elle est débranchée.
 - Journal vidé après corrections. Restent hors de portée d'une correction logicielle : clé Bluetooth USB instable (matériel), Todoist 403 (jeton à renouveler), avertissement de dépréciation de l'intégration tierce `sonoff` (corrigé par son auteur à une prochaine version), dépôts `hass-fontawesome` et `weather-chart-card` retirés du Marketplace (la carte météo est encore utilisée dans les dashboards Météo Belgique).
+
+- **22/12/2026 – Performance tablette** : les fonds d'écran de `www/` (19 images, ~54 Mo, jusqu'à 12 Mo pièce) ont été redimensionnés à 2048 px max et recompressés (JPEG q82 progressif / PNG optimisé), mêmes noms de fichiers → dashboards beaucoup plus rapides à charger sur la tablette. Les originaux restent dans l'historique git.
