@@ -8,6 +8,10 @@ input_boolean:
   camionnette_alertes:
     name: Camionnette – alertes batterie
     icon: mdi:bell-ring
+  # 18/12/2026 : coupe les sorties AC/DC de la BLUETTI quand Greg est à la maison
+  camionnette_coupure_maison:
+    name: Camionnette – couper les sorties quand je suis à la maison
+    icon: mdi:power-plug-off
 
 input_number:
   camionnette_seuil_bas:
@@ -41,6 +45,21 @@ template:
             {% endfor %}
             {{ ns.e }}
   - binary_sensor:
+      # 18/12/2026 : état voulu des sorties de la BLUETTI (on = allumée)
+      # Greg à la maison (nuits 20h→6h, week-end ven 20h→lun 6h, et journées en semaine) : AC et DC coupées,
+      # sauf DC/USB 10h→11h et 15h→16h pour recharger le routeur 4G de la camionnette.
+      - name: Camionnette sortie AC voulue
+        unique_id: camionnette_sortie_ac_voulue
+        icon: mdi:power-socket-eu
+        state: >
+          {{ not (is_state('input_boolean.camionnette_coupure_maison', 'on') and is_state('person.greg', 'home')) }}
+      - name: Camionnette sortie DC voulue
+        unique_id: camionnette_sortie_dc_voulue
+        icon: mdi:usb-port
+        state: >
+          {% set h = now().hour %}
+          {% set recharge = h == 10 or h == 15 %}
+          {{ recharge or not (is_state('input_boolean.camionnette_coupure_maison', 'on') and is_state('person.greg', 'home')) }}
       # vrai quand la batterie envoie des données en direct (Wi-Fi maison)
       - name: Camionnette connectée
         unique_id: camionnette_connectee
@@ -121,3 +140,41 @@ automation:
           message: >
             La batterie est à {{ states('sensor.camionnette_batterie') | int(0) }} % depuis plus de 2 jours.
             Recharge-la pour éviter une décharge profonde.
+
+  # 18/12/2026 : aligne les sorties AC/DC de la BLUETTI sur l'état voulu (réessaie toutes les 10 min si la batterie était hors ligne)
+  - id: camionnette_sorties_selon_presence
+    alias: Camionnette – sorties AC/DC selon présence et horaires
+    mode: queued
+    trigger:
+      - platform: state
+        entity_id:
+          - binary_sensor.camionnette_sortie_ac_voulue
+          - binary_sensor.camionnette_sortie_dc_voulue
+      - platform: state
+        entity_id:
+          - switch.el30v22640132717357_ac
+          - switch.el30v22640132717357_dc
+        from: unavailable
+      - platform: time_pattern
+        minutes: "/10"
+      - platform: homeassistant
+        event: start
+    action:
+      - repeat:
+          for_each:
+            - sortie: switch.el30v22640132717357_ac
+              voulue: binary_sensor.camionnette_sortie_ac_voulue
+            - sortie: switch.el30v22640132717357_dc
+              voulue: binary_sensor.camionnette_sortie_dc_voulue
+          sequence:
+            - if:
+                - condition: template
+                  value_template: >
+                    {{ states(repeat.item.sortie) in ['on', 'off']
+                       and states(repeat.item.voulue) in ['on', 'off']
+                       and states(repeat.item.sortie) != states(repeat.item.voulue) }}
+              then:
+                - service: "switch.turn_{{ states(repeat.item.voulue) }}"
+                  target:
+                    entity_id: "{{ repeat.item.sortie }}"
+                  continue_on_error: true

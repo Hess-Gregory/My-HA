@@ -38,3 +38,11 @@ Carte : `/config/www/plan3d/camionnette-card.js` · package : `packages/camionne
 - 07/12/2026 : patch bluetti __init__.py, sondage cloud REST toutes les 60 s (websocket coupe -> appareil vu hors ligne)
 - 07/12/2026 : diagnostic cloud - /ha/v2/devices dit en ligne+lie (valeurs a 0), /ha/v1/deviceStates dit hors ligne+non lie meme apres bindDevices OK -> probleme cote cloud BLUETTI ; sondage ramene a 15 min (BLUETTI deconseille le sondage)
 - v2.0.3 (07/12/2026) : nouvelle photo de profil (camionnette propre) detouree sur fond ville nuit/orange ; 0 % hors ligne masque (valeur vide du cloud)
+
+## Coupure des sorties quand Greg est à la maison (18/12/2026)
+- **But** : économiser la batterie BLUETTI quand la camionnette est à l'arrêt à la maison.
+- **Règle** : si `person.greg` est à la maison et que `input_boolean.camionnette_coupure_maison` est activé, les sorties **AC** et **DC** sont coupées — nuits (20h → 6h), week-end (vendredi 20h → lundi 6h) et journées en semaine.
+- **Recharge du routeur 4G** : la sortie **DC/USB** est rallumée **10h → 11h** et **15h → 16h** (tous les jours, pour que le routeur ne se vide pas pendant le week-end et que la batterie reste joignable).
+- **Départ** : dès que Greg quitte la maison, AC et DC sont rallumées.
+- **Mécanique** : `binary_sensor.camionnette_sortie_ac_voulue` / `…_dc_voulue` calculent l'état voulu ; l'automatisation `camionnette_sorties_selon_presence` aligne les interrupteurs (au changement, au retour de la batterie en ligne, et toutes les 10 min pour réessayer).
+- **Désactiver** : éteindre `input_boolean.camionnette_coupure_maison`.
