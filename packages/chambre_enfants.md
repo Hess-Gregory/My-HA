@@ -13,3 +13,5 @@ La lampe Hue « Chevet » (`light.salle_a_manger_chevet`, rangée dans la salle 
 - **Personne à la maison** = alarme Ajax groupe Maison armée en total (`armed_away`) : elle reste éteinte ; elle se rallume au désarmement si on est encore dans la plage.
 - À **6h30** elle s'éteint.
 - Interrupteur `input_boolean.veilleuse_hugo` : le couper suspend la veilleuse. Quand la lampe retourne au salon : supprimer le bloc « Veilleuse d'Hugo » de `chambre_enfants.yaml`.
+
+- **22/12/2026** : le chevet est aussi dans les zones Hue « Toute lumières », « Lumières secondaire » et la pièce Hue « Salle à manger ». Les scènes Hue de ces zones et l'interrupteur Hue du salon l'éteignent → la veilleuse le rallume désormais après **1 s** (au lieu de 5 s). Solution définitive : dans l'app Hue, retirer « Chevet » de ces zones/pièce (le mettre dans une pièce « Chambre enfants »).

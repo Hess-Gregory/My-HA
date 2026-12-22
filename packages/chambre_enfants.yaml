@@ -48,7 +48,9 @@ automation:
       - trigger: state
         entity_id: light.salle_a_manger_chevet
         to: "off"
-        for: "00:00:05"
+        # 22/12/2026 : 1 s au lieu de 5 s — les scènes Hue (zone « Toute lumières ») et l'interrupteur
+        # Hue du salon éteignent aussi le chevet ; on le rallume tout de suite (clignement très court)
+        for: "00:00:01"
         id: eteinte
       - trigger: state
         entity_id: alarm_control_panel.buanderie_local_tech_centrale_alarme_ajax_maison
