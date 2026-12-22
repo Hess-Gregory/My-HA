@@ -28,3 +28,5 @@ La tablette a probablement reçu un nouvel identifiant browser_mod (cache de l'a
 - 13/10/2026 : bascule Accueil instantanée à l'ouverture de la porte.
 
 - 12/12/2026 : relance Fully Kiosk → `reload_config_entry` avec `entry_id` (la cible par appareil est obsolète en 2027.4).
+
+- 22/12/2026 : **bug « Home Assistant se relance sans arrêt »** corrigé. Quand l'app Home Assistant est au premier plan, Fully Kiosk passe en arrière-plan et son intégration devient « indisponible » ; l'automatisation `tablette_sam_relance_fully` croyait alors Fully planté et le relançait au bout de 2 min (ou au passage suivant toutes les 10 min), ce qui fermait l'app HA. Ajout du capteur `sensor.tablette_sam_derniere_appli` (dernière appli connue au premier plan) et d'une condition : on ne relance plus Fully si la dernière appli connue est l'app Home Assistant.

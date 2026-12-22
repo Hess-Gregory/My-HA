@@ -16,6 +16,10 @@ automation:
         entity_id: media_player.salon_sam_tablette
         state: unavailable
         for: "00:02:00"
+      # 22/12/2026 : quand l'app Home Assistant est au premier plan, Fully passe en arrière-plan et
+      # devient « indisponible » → ne PAS relancer Fully (sinon l'app HA est fermée toutes les 2-10 min)
+      - condition: template
+        value_template: "{{ states('sensor.tablette_sam_derniere_appli') != 'io.homeassistant.companion.android' }}"
     actions:
       - action: notify.mobile_app_25099rp13g
         continue_on_error: true
@@ -161,3 +165,15 @@ automation:
           entity_id: media_player.salon_sam_tablette
         data:
           volume_level: "{{ 0.6 if is_state('input_boolean.mode_nuit', 'on') else states('input_number.tablette_volume_memorise') | float(1) }}"
+
+template:
+  # 22/12/2026 : dernière application connue au premier plan (ignore « indisponible » quand Fully est en arrière-plan)
+  - trigger:
+      - trigger: state
+        entity_id: sensor.salon_sam_tablette_application_au_premier_plan
+        not_to: [unavailable, unknown]
+    sensor:
+      - name: Tablette Sam dernière appli
+        unique_id: tablette_sam_derniere_appli
+        icon: mdi:application-outline
+        state: "{{ trigger.to_state.state }}"
