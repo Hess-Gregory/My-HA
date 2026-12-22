@@ -212,6 +212,14 @@ automation:
     condition:
       - condition: template
         value_template: "{{ states('input_text.noel_palette') not in ['', 'unknown', 'unavailable'] and (now() - states.input_text.noel_palette.last_changed).total_seconds() > 90 }}"
+      # 22/12/2026 : ignorer les coupures du cloud Govee (unavailable -> on). Au retour, la guirlande
+      # renvoie sa dernière couleur unique (violet-rose 150,40,255) : ce n'était PAS un réglage dans l'app,
+      # mais ça effaçait la palette -> sapin du dashboard + vitrine/panneau/sono passaient en rose.
+      - condition: template
+        value_template: >-
+          {{ trigger.from_state is not none and trigger.from_state.state == 'on' and trigger.to_state.state == 'on'
+             and trigger.from_state.attributes.get(trigger.attribute) is not none
+             and trigger.to_state.attributes.get(trigger.attribute) is not none }}
     action:
       - action: input_text.set_value
         target: { entity_id: input_text.noel_palette }
