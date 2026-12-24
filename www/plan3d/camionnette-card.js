@@ -1,11 +1,11 @@
-/* camionnette-card.js — maison_camionnette v2.1.0 · 24/12/2026 (v2.1.0 : panneau « Coupure à la maison » — actualiser BLUETTI, pas de coupure 24 h, désactiver / remettre en automatique)
+/* camionnette-card.js — maison_camionnette v2.2.0 · 24/12/2026 (v2.2.0 : flux d'énergie — sens du courant animé (tirets + points) et ≈ ampères / tension nominale par prise ; v2.1.0 : panneau « Coupure à la maison » — actualiser BLUETTI, pas de coupure 24 h, désactiver / remettre en automatique)
    v2.0.0 · 07/12/2026
    Camionnette S30 — batterie BLUETTI Elite 30 V2 (288 Wh, 600 W) via l'intégration officielle « bluetti ».
    Refonte complète : flux d'énergie animé façon app BLUETTI, tous les réglages exposés par l'intégration
    (trouvés automatiquement : switch / select / number / button / light de la plateforme bluetti).
    Les entités peuvent être forcées avec « entities: ». */
 (() => {
-  const VER = '2.1.0';
+  const VER = '2.2.0';
   const CAP = 288, MAXW = 600; // Wh, W
   const COUP = 'input_boolean.camionnette_coupure_maison', SUSP = 'input_datetime.camionnette_coupure_suspendue_jusqua', F12 = 'input_datetime.camionnette_12v_forcee_jusqua';
   const ALERT = 'input_boolean.camionnette_alertes', SEUIL = 'input_number.camionnette_seuil_bas', BAT = 'sensor.camionnette_batterie';
@@ -82,13 +82,15 @@
       const act = (x) => x != null && x > 1;
       const speed = (w) => clamp(3.4 - Math.log10(Math.max(w, 2)) * 1.05, 0.7, 3.2).toFixed(2);
       const C = { grid: '#5aa8ff', pv: '#f28c1e', ac: '#ffcc4d', dc: '#b48cff' };
+      // 24/12/2026 : l'intégration BLUETTI ne donne que les watts → ampères calculés sur la tension nominale de chaque prise
+      const VOLT = { grid: 230, pv: 12, ac: 230, dc: 12 };
       const P = { // entrées : du nœud vers la batterie ; sorties : de la batterie vers le nœud
         grid: 'M78 70 C150 70 160 150 196 150', pv: 'M78 250 C150 250 160 150 196 150',
         ac: 'M284 150 C320 150 330 70 402 70', dc: 'M284 150 C320 150 330 250 402 250' };
       const line = (k) => { const on = act(v[k]), c = C[k], d = P[k];
         let s = `<path d="${d}" class="tr"/>`;
         if (on) { const t = speed(v[k]), n = v[k] > 150 ? 4 : 3;
-          s += `<path d="${d}" class="lit" style="stroke:${c}"/>`;
+          s += `<path d="${d}" class="lit dir" style="stroke:${c};--t:${(t * 0.6).toFixed(2)}s"/>`;
           for (let i = 0; i < n; i++) s += `<circle r="4" fill="${c}" filter="url(#gw)"><animateMotion dur="${t}s" begin="-${(t * i / n).toFixed(2)}s" repeatCount="indefinite" path="${d}" keyPoints="0;1" keyTimes="0;1" calcMode="linear"/></circle>`; }
         return s; };
       const p = v.soc == null ? 0 : clamp(v.soc, 0, 100), R = 64, L = 2 * Math.PI * R, col = socCol(v.soc);
@@ -115,7 +117,7 @@
     <circle cx="33" cy="-38" r="2" fill="${v.live ? '#3ddc84' : '#59607a'}"/>
   </g>
 </svg>`;
-      const node = (k, x, y, ic, lb) => { const on = act(v[k]), id = v.ids && v.ids[k]; return `<div class="nd ${on ? 'on' : ''}" ${id ? `data-mi="${id}" role="button" tabindex="0"` : ''} style="left:${x}%;top:${y}%;--c:${C[k]}"><div class="ci"><ha-icon icon="${ic}"></ha-icon></div><b>${W(v[k])}</b><small>${lb}</small></div>`; };
+      const node = (k, x, y, ic, lb) => { const on = act(v[k]), id = v.ids && v.ids[k]; return `<div class="nd ${on ? 'on' : ''}" ${id ? `data-mi="${id}" role="button" tabindex="0"` : ''} style="left:${x}%;top:${y}%;--c:${C[k]}"><div class="ci"><ha-icon icon="${ic}"></ha-icon></div><b>${W(v[k])}</b>${v[k] != null ? `<em>≈ ${(v[k] / VOLT[k]).toFixed(v[k] / VOLT[k] < 10 ? 1 : 0)} A · ${VOLT[k]} V</em>` : ''}<small>${lb}</small></div>`; };
       const st = !v.live ? 'Hors ligne' : chg ? `En charge · +${Math.round(v.net)} W` : dsg ? `En décharge · ${Math.round(v.net)} W` : 'Au repos';
       return `<div class="fw">${svg}
         ${node('grid', 11, 23, 'mdi:transmission-tower', 'Secteur')}${node('pv', 11, 83, 'mdi:van-utility', 'Allume-cigare')}
@@ -200,6 +202,8 @@
   .tr{fill:none;stroke:rgba(255,255,255,.09);stroke-width:3;stroke-linecap:round}
   .lit{fill:none;stroke-width:3;stroke-linecap:round;opacity:.35}
   .lcd{font:700 22px system-ui;letter-spacing:-.5px}
+  .lit.dir{stroke-dasharray:7 9;animation:flowd var(--t,1.2s) linear infinite}@keyframes flowd{to{stroke-dashoffset:-32}}
+  .nd em{display:block;font-style:normal;font-size:10.5px;line-height:1.2;color:var(--m);white-space:nowrap}
   .ring{transition:stroke-dasharray .8s}
   .pulse{transform-origin:240px 150px;animation:pulse 2s ease-out infinite}@keyframes pulse{from{transform:scale(1);opacity:.7}to{transform:scale(1.32);opacity:0}}
   .breath{transform-origin:240px 150px;animation:breath 3s ease-in-out infinite}@keyframes breath{50%{transform:scale(1.08);opacity:.7}}
