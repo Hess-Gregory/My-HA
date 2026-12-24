@@ -1,11 +1,11 @@
-/* camionnette-card.js — maison_camionnette v2.2.0 · 24/12/2026 (v2.2.0 : flux d'énergie — sens du courant animé (tirets + points) et ≈ ampères / tension nominale par prise ; v2.1.0 : panneau « Coupure à la maison » — actualiser BLUETTI, pas de coupure 24 h, désactiver / remettre en automatique)
+/* camionnette-card.js — maison_camionnette v2.3.0 · 24/12/2026 (v2.3.0 : autonomie selon la conso actuelle + temps de charge à 100 % toujours affichés ; v2.2.0 : flux d'énergie — sens du courant animé (tirets + points) et ≈ ampères / tension nominale par prise ; v2.1.0 : panneau « Coupure à la maison » — actualiser BLUETTI, pas de coupure 24 h, désactiver / remettre en automatique)
    v2.0.0 · 07/12/2026
    Camionnette S30 — batterie BLUETTI Elite 30 V2 (288 Wh, 600 W) via l'intégration officielle « bluetti ».
    Refonte complète : flux d'énergie animé façon app BLUETTI, tous les réglages exposés par l'intégration
    (trouvés automatiquement : switch / select / number / button / light de la plateforme bluetti).
    Les entités peuvent être forcées avec « entities: ». */
 (() => {
-  const VER = '2.2.0';
+  const VER = '2.3.0';
   const CAP = 288, MAXW = 600; // Wh, W
   const COUP = 'input_boolean.camionnette_coupure_maison', SUSP = 'input_datetime.camionnette_coupure_suspendue_jusqua', F12 = 'input_datetime.camionnette_12v_forcee_jusqua';
   const ALERT = 'input_boolean.camionnette_alertes', SEUIL = 'input_number.camionnette_seuil_bas', BAT = 'sensor.camionnette_batterie';
@@ -194,7 +194,7 @@
   @keyframes shine{to{transform:translateX(100%)}}
   .gb b{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:2px;font-size:16px;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.8)}.gb b ha-icon{--mdc-icon-size:18px;color:#ffe08a}
   .big{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-top:12px}.big b{font:200 56px/1 system-ui;letter-spacing:-1px}.big span{color:var(--m)}
-  .kp{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}.kp div{background:rgba(255,255,255,.04);border:1px solid var(--b);border-radius:14px;padding:9px 11px}
+  .kp{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:12px}.kp div{background:rgba(255,255,255,.04);border:1px solid var(--b);border-radius:14px;padding:9px 11px}
   .kp small{display:block;color:var(--m);font-size:11px}.kp b{font-size:16px;font-weight:600}
   /* flux */
   .fw{position:relative;aspect-ratio:480/300}
@@ -355,8 +355,13 @@
       let rest = '—', restL = 'Autonomie';
       const dsg = num(g(f.dsg)), chg = num(g(f.chg)), unit = (id) => (g(id) && g(id).attributes.unit_of_measurement) || 'min';
       const toMin = (x, id) => (x == null ? null : /h/.test(unit(id)) ? x * 60 : /^s/.test(unit(id)) ? x / 60 : x);
-      if (v.mode === 'chg') { restL = 'Plein dans'; rest = dur(toMin(chg, f.chg) || (soc != null ? ((100 - soc) / 100) * CAP / v.net * 60 : null)); }
-      else if (v.mode === 'dsg') { rest = dur(toMin(dsg, f.dsg) || (soc != null ? (soc / 100) * CAP / -v.net * 60 : null)); }
+      // 24/12/2026 v2.3.0 : autonomie selon la conso actuelle ET temps de charge jusqu'à 100 %, toujours affichés
+      // (valeur BLUETTI si dispo, sinon calcul : ~85 % de la capacité réellement utilisable en sortie)
+      const dsgM = v.mode === 'dsg' ? toMin(dsg, f.dsg) : null;
+      rest = soc == null ? '—' : v.outP > 1 ? dur(dsgM || ((soc / 100) * CAP * 0.85) / v.outP * 60) : 'pas de conso';
+      restL = 'Autonomie' + (v.outP > 1 ? ' · ' + Math.round(v.outP) + ' W' : '');
+      const chgTxt = soc == null ? '—' : soc >= 99.5 ? 'Pleine' : v.mode === 'chg' ? dur(toMin(chg, f.chg) || ((100 - soc) / 100) * CAP / v.net * 60) : 'pas en charge';
+      const chgL = 'Charge à 100 %' + (v.mode === 'chg' ? ' · +' + Math.round(v.net) + ' W' : '');
       const lastIso = socS ? socS.last_updated : S[BAT] && S[BAT].last_updated;
       // en-tête
       const onl = g(f.online), ble = g(f.ble);
@@ -367,7 +372,7 @@
       r.querySelector('.soc').textContent = soc == null ? '—' : Math.round(soc) + ' %';
       r.querySelector('.ste').textContent = has || soc != null ? modeTxt : 'En attente de la batterie';
       const inv = g(f.inv);
-      this._set('.kp', `<div><small>${restL}</small><b>${rest}</b></div><div><small>Énergie restante</small><b>${soc == null ? '—' : Math.round(soc / 100 * CAP) + ' Wh'}</b></div><div><small>${inv ? 'Onduleur' : 'Bilan'}</small><b>${inv ? esc(inv.state) : (live ? (v.net > 0 ? '+' : '') + Math.round(v.net) + ' W' : '—')}</b></div>`);
+      this._set('.kp', `<div><small>${restL}</small><b>${rest}</b></div><div><small>${chgL}</small><b>${chgTxt}</b></div><div><small>Énergie restante</small><b>${soc == null ? '—' : Math.round(soc / 100 * CAP) + ' Wh'}</b></div><div><small>${inv ? 'Onduleur' : 'Bilan'}</small><b>${inv ? esc(inv.state) : (live ? (v.net > 0 ? '+' : '') + Math.round(v.net) + ' W' : '—')}</b></div>`);
       this._set('.flowbox', this._flow(v));
       this._set('.fli', live ? '<span class="live">en direct</span>' : has ? 'hors ligne' : '');
       // réglages
