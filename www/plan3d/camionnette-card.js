@@ -1,11 +1,13 @@
-/* camionnette-card.js — maison_camionnette v2.0.0 · 07/12/2026
+/* camionnette-card.js — maison_camionnette v2.1.0 · 24/12/2026 (v2.1.0 : panneau « Coupure à la maison » — actualiser BLUETTI, pas de coupure 24 h, désactiver / remettre en automatique)
+   v2.0.0 · 07/12/2026
    Camionnette S30 — batterie BLUETTI Elite 30 V2 (288 Wh, 600 W) via l'intégration officielle « bluetti ».
    Refonte complète : flux d'énergie animé façon app BLUETTI, tous les réglages exposés par l'intégration
    (trouvés automatiquement : switch / select / number / button / light de la plateforme bluetti).
    Les entités peuvent être forcées avec « entities: ». */
 (() => {
-  const VER = '2.0.0';
+  const VER = '2.1.0';
   const CAP = 288, MAXW = 600; // Wh, W
+  const COUP = 'input_boolean.camionnette_coupure_maison', SUSP = 'input_datetime.camionnette_coupure_suspendue_jusqua', F12 = 'input_datetime.camionnette_12v_forcee_jusqua';
   const ALERT = 'input_boolean.camionnette_alertes', SEUIL = 'input_number.camionnette_seuil_bas', BAT = 'sensor.camionnette_batterie';
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const num = (s) => { const v = parseFloat(s && s.state); return isNaN(v) ? null : v; };
@@ -256,6 +258,7 @@
     <div class="col">
       <div class="p"><div class="h">Batterie <i class="lu"></i></div><div class="vanbox"></div><div class="big"><b class="soc">—</b><span class="ste"></span></div><div class="kp"></div></div>
       <div class="p"><div class="h">Historique de charge <span class="rg"><button data-r="24" class="on">24 h</button><button data-r="168">7 jours</button></span></div><div class="cw"><svg class="chart" viewBox="0 0 400 160" preserveAspectRatio="none"></svg><div class="tip"></div></div><div class="st"></div></div>
+      <div class="p"><div class="h">Coupure des sorties à la maison</div><div class="cpm"></div></div>
       <div class="p"><div class="h">Alertes sur le téléphone de Greg</div><div class="al"></div></div>
     </div>
     <div class="col">
@@ -289,6 +292,9 @@
       else if (a === 'opt') { this._call('select', 'select_option', { option: b.dataset.o }, v); this._toast('Mode : ' + (OPT[b.dataset.o] || b.dataset.o)); }
       else if (a === 'btn') { this._call('button', 'press', {}, v); this._toast(b.dataset.n); }
       else if (a === 'alr') this._call('input_boolean', 'toggle', {}, ALERT);
+      else if (a === 'rfr') { this._call('script', 'turn_on', {}, 'script.camionnette_actualiser_bluetti'); this._toast('Reconnexion à la BLUETTI…'); }
+      else if (a === 'sus') { this._call('script', 'turn_on', {}, v === 'on' ? 'script.camionnette_suspendre_coupure_24h' : 'script.camionnette_reprendre_coupure'); this._toast(v === 'on' ? 'Pas de coupure pendant 24 h' : 'Coupure automatique reprise'); }
+      else if (a === 'cpm') { const on = this._h.states[COUP].state === 'on'; this._call('input_boolean', on ? 'turn_off' : 'turn_on', {}, COUP); this._toast(on ? 'Coupure désactivée' : 'Coupure remise en automatique'); }
     }
 
     async _loadHist() {
@@ -363,6 +369,16 @@
       // réglages
       this._set('.ctl', this._controls(f, live));
       this._set('.cmdi', has && !live ? '<span class="lock">🔒 hors ligne : réglages bloqués</span>' : '');
+      // coupure des sorties à la maison (24/12/2026)
+      { const until = (e) => { const x = S[e]; if (!x || !/^\d{4}-/.test(x.state)) return null; const d = new Date(x.state.replace(' ', 'T')); return d > new Date() ? d : null; };
+        const fmt = (d) => d.toLocaleString('fr-BE', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+        const cp = S[COUP], su = until(SUSP), f12 = until(F12), auto = cp && cp.state === 'on';
+        const st = !cp ? 'Package non chargé' : !auto ? 'Désactivée : les sorties ne sont jamais coupées' : su ? 'Suspendue jusqu\'au ' + fmt(su) : 'Automatique : AC et DC coupées quand tu es à la maison (12 V 10h-11h et 15h-16h)';
+        const B = (a, v, ic, t, on) => `<button class="tile ${on ? 'on' : ''}" data-a="${a}" data-v="${v}" style="flex:1;min-width:150px"><span class="ti"><ha-icon icon="${ic}"></ha-icon></span><span class="tt" style="white-space:normal;overflow:visible"><b style="white-space:normal;text-overflow:clip;overflow:visible">${t}</b></span></button>`;
+        this._set('.cpm', `<div class="row" style="border-top:0;padding-top:0"><div><b>${esc(st)}</b>${f12 ? `<small>12 V forcé jusqu'au ${esc(fmt(f12))}</small>` : ''}</div></div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">${B('rfr', '', 'mdi:refresh', 'Actualiser les données BLUETTI')}
+          ${auto ? B('sus', su ? 'off' : 'on', su ? 'mdi:timer-play-outline' : 'mdi:timer-pause-outline', su ? 'Reprendre la coupure' : 'Pas de coupure pendant 24 h', !!su) : ''}
+          ${B('cpm', '', auto ? 'mdi:power-plug-off' : 'mdi:autorenew', auto ? 'Désactiver la coupure' : 'Remettre en automatique', !auto)}</div>`); }
       // alertes
       const al = S[ALERT], se = S[SEUIL];
       this._set('.al', al ? `<div class="row"><div><b>Notifications</b><small>Retour avec batterie basse · charge terminée · batterie vide depuis 2 jours</small></div><button class="sw ${al.state === 'on' ? 'on' : ''}" data-a="alr" aria-label="Notifications" aria-pressed="${al.state === 'on'}"></button></div>

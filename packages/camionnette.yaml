@@ -22,6 +22,14 @@ input_datetime:
     has_time: true
     icon: mdi:fridge-outline
 
+  # 24/12/2026 : bouton « Pas de coupure 24 h » du dashboard — tant que cette date n'est pas passée,
+  # les sorties AC et DC ne sont plus coupées quand Greg est à la maison.
+  camionnette_coupure_suspendue_jusqua:
+    name: "Camionnette – coupure suspendue jusqu'au"
+    has_date: true
+    has_time: true
+    icon: mdi:timer-pause-outline
+
 input_number:
   camionnette_seuil_bas:
     name: Camionnette – seuil batterie basse
@@ -61,7 +69,7 @@ template:
         unique_id: camionnette_sortie_ac_voulue
         icon: mdi:power-socket-eu
         state: >
-          {{ not (is_state('input_boolean.camionnette_coupure_maison', 'on') and is_state('person.greg', 'home')) }}
+          {{ not (is_state('input_boolean.camionnette_coupure_maison', 'on') and is_state('person.greg', 'home') and not (states('input_datetime.camionnette_coupure_suspendue_jusqua') not in ['unknown', 'unavailable', ''] and now() < (states('input_datetime.camionnette_coupure_suspendue_jusqua') | as_datetime | as_local))) }}
       - name: Camionnette sortie DC voulue
         unique_id: camionnette_sortie_dc_voulue
         icon: mdi:usb-port
@@ -71,7 +79,7 @@ template:
           {# 24/12/2026 : sortie 12 V forcée jusqu'à la date de input_datetime.camionnette_12v_forcee_jusqua (frigo allume-cigare) #}
           {% set f = states('input_datetime.camionnette_12v_forcee_jusqua') %}
           {% set forcee = f not in ['unknown', 'unavailable', ''] and now() < (f | as_datetime | as_local) %}
-          {{ forcee or recharge or not (is_state('input_boolean.camionnette_coupure_maison', 'on') and is_state('person.greg', 'home')) }}
+          {{ forcee or recharge or not (is_state('input_boolean.camionnette_coupure_maison', 'on') and is_state('person.greg', 'home') and not (states('input_datetime.camionnette_coupure_suspendue_jusqua') not in ['unknown', 'unavailable', ''] and now() < (states('input_datetime.camionnette_coupure_suspendue_jusqua') | as_datetime | as_local))) }}
       # vrai quand la batterie envoie des données en direct (Wi-Fi maison)
       - name: Camionnette connectée
         unique_id: camionnette_connectee
@@ -82,6 +90,30 @@ template:
             {% if ns.e == '' and state_attr(e, 'device_class') == 'battery' %}{% set ns.e = e %}{% endif %}
           {% endfor %}
           {{ ns.e != '' and is_number(states(ns.e)) }}
+
+# 24/12/2026 : boutons du dashboard Camionnette
+script:
+  camionnette_actualiser_bluetti:
+    alias: "Camionnette – actualiser les données BLUETTI"
+    icon: mdi:refresh
+    description: "Recharge l'intégration BLUETTI (reconnecte le cloud quand les données ou les commandes ne passent plus)."
+    sequence:
+      - action: homeassistant.reload_config_entry
+        target: { entity_id: sensor.el30v22640132717357_battery_level }
+  camionnette_suspendre_coupure_24h:
+    alias: "Camionnette – pas de coupure des sorties pendant 24 h"
+    icon: mdi:timer-pause-outline
+    sequence:
+      - action: input_datetime.set_datetime
+        target: { entity_id: input_datetime.camionnette_coupure_suspendue_jusqua }
+        data: { timestamp: "{{ (now() + timedelta(hours=24)).timestamp() | int }}" }
+  camionnette_reprendre_coupure:
+    alias: "Camionnette – reprendre la coupure automatique"
+    icon: mdi:timer-play-outline
+    sequence:
+      - action: input_datetime.set_datetime
+        target: { entity_id: input_datetime.camionnette_coupure_suspendue_jusqua }
+        data: { timestamp: "{{ (now() - timedelta(minutes=1)).timestamp() | int }}" }
 
 automation:
   - id: camionnette_retour_batterie_basse
