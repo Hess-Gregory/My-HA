@@ -46,3 +46,5 @@ Carte : `/config/www/plan3d/camionnette-card.js` · package : `packages/camionne
 - **Départ** : dès que Greg quitte la maison, AC et DC sont rallumées.
 - **Mécanique** : `binary_sensor.camionnette_sortie_ac_voulue` / `…_dc_voulue` calculent l'état voulu ; l'automatisation `camionnette_sorties_selon_presence` aligne les interrupteurs (au changement, au retour de la batterie en ligne, et toutes les 10 min pour réessayer).
 - **Désactiver** : éteindre `input_boolean.camionnette_coupure_maison`.
+
+- **24/12/2026 – 12 V forcé (réveillons)** : nouvel `input_datetime.camionnette_12v_forcee_jusqua`. Tant que cette date/heure n'est pas passée, `binary_sensor.camionnette_sortie_dc_voulue` reste vrai → la sortie 12 V/USB du BLUETTI n'est plus coupée quand Greg est à la maison (frigo allume-cigare). Réglé au 27/12/2026 03:30 (72 h). Pour prolonger (ex. Nouvel An) : changer la date du helper ; à l'échéance, la règle normale reprend toute seule. La sortie AC reste gérée comme avant.
